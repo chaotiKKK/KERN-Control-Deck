@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">KERN Control Deck</string>
+    <string name="title_activity_main">KERN Control Deck</string>
+    <string name="package_name">de.kern.controldeck</string>
+    <string name="custom_url_scheme">de.kern.controldeck</string>
+</resources>
