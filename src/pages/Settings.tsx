@@ -300,7 +300,7 @@ export function Settings() {
               <span className="settings-icon tone-violet"><Info size={19} /></span>
               <div>
                 <h2>Über KERN</h2>
-                <p>Version 1.1.0 · Lokales Control Deck</p>
+                <p>Version 1.1.1 · Lokales Control Deck</p>
               </div>
             </header>
             <p className="about-text">
@@ -313,7 +313,7 @@ export function Settings() {
             </div>
             <pre className="code-block about-snippet">{prettyJson({
               app: 'KERN Control Deck',
-              version: '1.1.0',
+              version: '1.1.1',
               runtime: runtimeLabel(),
               storage: 'localStorage',
               platforms: ['browser', 'android-apk', 'windows-desktop'],

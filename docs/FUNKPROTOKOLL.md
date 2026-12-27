@@ -169,17 +169,33 @@ Wenn der verbaute Chip bekannt ist, kommen diese Profile als Startpunkt infrage 
 | BK242x | ähnlich nRF24, teils andere Register | 10–16 Byte | Datenblatt Registervergleich, Logikanalysator am Sender |
 | CC2500 | GFSK, packet engine, Sync-Wort | variabel | CC2500 als Sniffer mit eigenem Mikrocontroller |
 
-## 5. Analyseanleitung (wenn die Fernbedienung fehlt)
+## 5. Analyseanleitung für einen Funkprotokoll-Mitschnitt
 
-Wichtig und ehrlich: **Ohne irgendeine Quelle für gültige Funkpakete ist ein Protokoll-Mitschnitt nicht möglich.** Viele Spielzeugdrohnen senden selbst nichts. Ein Sniffer hört dann nur Stille. Folgende Wege gibt es:
+Wichtig und ehrlich: **Ohne Sender gibt es keinen Mitschnitt.** Viele Spielzeugdrohnen senden selbst keine Steuerpakete. Für die 234407 brauchst du den passenden Originalsender (Ref. 234407); ohne ihn hört ein Sniffer nur Stille.
 
-1. **Gerät öffnen und Chips identifizieren.** Drohne (und falls beschaffbar: einen passenden Sender) öffnen. Auf der Empfängerplatine nach 16- oder 20-poligen Funkchips mit Quarz sowie nach der Haupt-MCU suchen. Beschriftungen fotografieren und Datenblätter vergleichen. Das ist der schnellste Schritt und sagt, welche Werkzeuge passen.
-2. **Passenden Sender besorgen oder leihen.** Ein zweites 234407-Set (gebraucht, Flohmarkt, Rückgabe) oder ein geliehener Sender liefert die nötigen Funkpakete. Sender öffnen, SPI-Leitungen (CSN, SCK, MOSI, MISO, CE, IRQ) mit Logikanalysator oder Saleae-Klon mit 8–16 MHz abgreifen, während du Knüppel bewegst. Das ergibt Adresse, Kanal, Paketaufbau und Bind-Sequenz direkt.
-3. **Sniffer bauen.** Bei nRF24-kompatiblem Chip: zweiten nRF24L01+ mit Mikrocontroller als Promiscuous-Sniffer betreiben (Travis-Goodspeed-Trick) oder HackRF/PlutoSDR mit Universal Radio Hacker zum Demodulieren. Bei XN297: XN297-kompatible Hardware oder SDR mit passendem Skript. Voraussetzung bleibt: Es muss einen Sender geben, der sendet.
-4. **Blind testen (nur mit Sicherheitsvorkehrungen).** Wenn Chip und vermutetes Format feststehen, Kandidatenprofil (Adresse, Tempo, Kanal, Bindung) mit der Referenz-Bridge testen. Drohne festsetzen oder Propeller abnehmen, Gas klein halten, klare Abbruchregel. Ein einzelnes falsches Paket kann bei fremden Protokollen nichts auslösen, ein passendes aber schon – deshalb nie in der Hand oder in der Nähe von Menschen testen.
-5. **Ergebnis in die Firmware eintragen.** `CandidateLink::sendFrame()` in `firmware/kern_bridge/candidate_link.cpp` durch die echte Paketbildung ersetzen. Die Transport- und JSON-Schicht bleibt unverändert.
+### 5.1 Hardware
 
-Werkzeuge: Logikanalysator (≥ 8 MHz, 8 Kanäle), USB-Seriell-Adapter mit 3,3 V, nRF24L01+-Module, ESP32-DevKit, optional HackRF One oder PlutoSDR, Universal Radio Hacker, Saleae Logic bzw. PulseView.
+| Teil | Empfehlung | Zweck |
+| --- | --- | --- |
+| Drohne + Originalsender | Chameleon 234407, 3× AAA für den Sender | Quelle der echten Funkpakete |
+| Logikanalysator | 8 Kanäle, mindestens 16 MS/s, 3,3-V-Pegel (Saleae Logic 8, DSLogic, Saleae-Klon) | SPI-Leitungen des Sender-Funkchips aufzeichnen |
+| Prüfspitzen / Hakennadeln | feine Klemmen für SMD-Pins | sichere Kontaktierung ohne Kurzschluss |
+| PC + Software | PulseView (Sigrok) oder Saleae Logic; nRF24-Decoder | Aufzeichnung und Auswertung |
+| Werkzeug | feiner Schraubendreher, Kunststoffhebel, optional Multimeter | Gehäuse öffnen, Leitungen prüfen |
+| Optional: nRF24L01+ + ESP32 | 2 Module, 3,3-V-Versorgung, Stützkondensator | Promiscuous-Sniffer oder eigener Sendetest |
+| Optional: SDR | HackRF One oder ADALM-Pluto + Universal Radio Hacker | Über-Luft-Mitschnitt, falls SPI nicht zugänglich ist |
+
+### 5.2 Schritte
+
+1. **Vorbereiten:** Propeller abnehmen, Drohne sicher festsetzen, Sender öffnen. Nichts an der Platine mit 5 V speisen; alle Signale sind 3,3 V.
+2. **Funkchip identifizieren:** Beschriftungen von Sender- und Drohnenplatine fotografieren (16- oder 20-poliger Funkchip mit Quarz, z. B. nRF24L01+, BK242x, XN297, CC2500). Datenblatt zum Chip suchen.
+3. **SPI abgreifen:** Beim Funkchip im Sender GND, CSN, SCK, MOSI, MISO, CE und IRQ finden (Datenblatt/Pinout). Logikanalysator zuerst mit GND verbinden, dann die Kanäle anlegen. Mit 16–24 MS/s aufzeichnen.
+4. **Binden aufzeichnen:** Sender aus, Aufzeichnung starten, Drohne einschalten, dann Sender mit Gas unten einschalten. Bis nach dem Binden aufnehmen und Notizen mit Zeitstempeln machen.
+5. **Jede Funktion einzeln aufnehmen:** Gas langsam 0 → 100 → 0, Gier links/rechts, Nick vor/zurück, Roll links/rechts, Tempo, Flip, LED und Headless. Jede Bewegung etwa 2 s halten, dann Pause. So lässt sich jedes Bit im Payload einer Funktion zuordnen. Zum Schluss Sender ausschalten und das Failsafe-Verhalten der Drohne beobachten.
+6. **Auswerten:** Aus den SPI-Schreibzugriffen Register und Payloads lesen: Kanal, Datenrate, Adresse, Nutzdatenlänge, CRC, Auto-Ack, Paketintervall, Kanalsprung und Bind-Sequenz. PulseView hat einen nRF24-Decoder; bei XN297/BK242x Register mit dem Datenblatt vergleichen. Alternativ über Luft mitschneiden: nRF24-Promiscuous-Sniffer (Travis-Goodspeed-Trick) oder HackRF/PlutoSDR mit Universal Radio Hacker.
+7. **In die Firmware eintragen:** In `firmware/kern_bridge/candidate_link.cpp` die echten Werte in `CandidateLink::begin()` (Kanal, Tempo, Adresse, CRC) und die echte Paketbildung in `CandidateLink::send()` eintragen. Die Transport- und JSON-Schicht bleibt unverändert. Danach zuerst ohne Propeller testen, mit kleiner Gasstellung und klarer Abbruchregel.
+
+**Blindtest nur mit Sicherheitsvorkehrungen:** Drohne festsetzen oder Propeller abnehmen, nie in der Hand oder in der Nähe von Menschen testen. Ein einzelnes falsches Paket kann bei fremden Protokollen nichts auslösen, ein passendes aber schon.
 
 ## 6. Recht und Sicherheit
 

@@ -54,6 +54,7 @@ interface BluetoothDeviceLike {
     disconnect(): void;
   };
   addEventListener(type: string, listener: () => void): void;
+  removeEventListener?(type: string, listener: () => void): void;
 }
 
 interface BluetoothServerLike {
@@ -70,6 +71,7 @@ interface BluetoothCharacteristicLike {
   writeValueWithoutResponse?(value: Uint8Array): Promise<void>;
   startNotifications?(): Promise<BluetoothCharacteristicLike>;
   addEventListener(type: string, listener: (event: Event) => void): void;
+  removeEventListener?(type: string, listener: (event: Event) => void): void;
 }
 
 function getBluetoothApi(): BluetoothLike | undefined {
@@ -100,6 +102,10 @@ class BleUart {
   private lastNative: { deviceId: string; name: string; opts: BleConnectOptions } | null = null;
   private lastWeb: { device: BluetoothDeviceLike; opts: BleConnectOptions } | null = null;
   private connectToken: object | null = null;
+  private webDisconnectDevice: BluetoothDeviceLike | null = null;
+  private webDisconnectHandler: (() => void) | null = null;
+  private rxEventChar: BluetoothCharacteristicLike | null = null;
+  private rxValueHandler: ((event: Event) => void) | null = null;
   private rxBuffer = '';
   private scannedNative = new Map<string, { deviceId: string; name: string }>();
   private scannedWeb = new Map<string, BluetoothDeviceLike>();
@@ -165,8 +171,9 @@ class BleUart {
     this.handleRxText(new TextDecoder().decode(bytes));
   }
 
-  private prepareConnecting(opts: BleConnectOptions): void {
-    this.connectToken = {};
+  private prepareConnecting(opts: BleConnectOptions): object {
+    const token = {};
+    this.connectToken = token;
     this.rxBuffer = '';
     this.set({
       status: 'connecting',
@@ -177,6 +184,20 @@ class BleUart {
       deviceName: '',
       lines: [],
     });
+    return token;
+  }
+
+  private detachWebListeners(): void {
+    if (this.webDisconnectDevice && this.webDisconnectHandler) {
+      this.webDisconnectDevice.removeEventListener?.('gattserverdisconnected', this.webDisconnectHandler);
+    }
+    this.webDisconnectDevice = null;
+    this.webDisconnectHandler = null;
+    if (this.rxEventChar && this.rxValueHandler) {
+      this.rxEventChar.removeEventListener?.('characteristicvaluechanged', this.rxValueHandler);
+    }
+    this.rxEventChar = null;
+    this.rxValueHandler = null;
   }
 
   private async initNative(): Promise<void> {
@@ -187,39 +208,60 @@ class BleUart {
     }
   }
 
-  private async openNative(deviceId: string, fallbackName: string, opts: BleConnectOptions): Promise<void> {
-    const token = this.connectToken;
-    this.nativeDeviceId = deviceId;
-    this.lastNative = { deviceId, name: fallbackName, opts };
+  private async openNative(
+    deviceId: string,
+    fallbackName: string,
+    opts: BleConnectOptions,
+    token: object,
+  ): Promise<void> {
     const aborted = () => token !== this.connectToken;
+    let attempted = false;
+    let lostDuringSetup = false;
     try {
+      if (aborted()) throw new Error('Bluetooth-Verbindung abgebrochen.');
+      this.nativeDeviceId = deviceId;
+      this.lastNative = { deviceId, name: fallbackName, opts };
+      attempted = true;
       await BleClient.connect(deviceId, (lostId) => {
-        if (this.nativeDeviceId !== lostId || this.snapshot.status !== 'connected') return;
-        this.nativeDeviceId = null;
-        this.addLine('sys', 'Bluetooth-Verbindung getrennt.');
-        this.set({ status: 'disconnected' });
+        // A late disconnect callback from an earlier connection must not drop a new one.
+        if (token !== this.connectToken) return;
+        if (this.nativeDeviceId !== lostId) return;
+        if (this.snapshot.status === 'connected') {
+          this.nativeDeviceId = null;
+          this.addLine('sys', 'Bluetooth-Verbindung getrennt.');
+          this.set({ status: 'disconnected' });
+        } else if (this.snapshot.status === 'connecting') {
+          // The link dropped while GATT setup was still running.
+          lostDuringSetup = true;
+        }
       });
       if (aborted()) throw new Error('Bluetooth-Verbindung abgebrochen.');
+      if (lostDuringSetup) throw new Error('Bluetooth-Verbindung getrennt.');
       try {
-        await BleClient.startNotifications(deviceId, opts.serviceUuid, opts.rxUuid, (value) => this.handleRxBytes(value));
+        await BleClient.startNotifications(deviceId, opts.serviceUuid, opts.rxUuid, (value) => {
+          if (token === this.connectToken) this.handleRxBytes(value);
+        });
       } catch {
         this.addLine('sys', 'Benachrichtigungen (RX) nicht verfügbar – Senden ist möglich.');
       }
       if (aborted()) throw new Error('Bluetooth-Verbindung abgebrochen.');
+      if (lostDuringSetup) throw new Error('Bluetooth-Verbindung getrennt.');
       const name = fallbackName || 'BLE-UART-Gerät';
       this.set({ status: 'connected', deviceName: name, error: null });
       this.addLine('sys', `Verbunden mit ${name}`);
     } catch (error) {
-      try {
-        await BleClient.disconnect(deviceId);
-      } catch {
-        // ignore cleanup errors
+      // Only this attempt (or an explicit cancel without a newer attempt) may clean up.
+      if (token === this.connectToken || this.connectToken === null) {
+        if (attempted) {
+          try {
+            await BleClient.disconnect(deviceId);
+          } catch {
+            // ignore cleanup errors
+          }
+        }
+        if (this.nativeDeviceId === deviceId) this.nativeDeviceId = null;
       }
-      if (this.nativeDeviceId === deviceId) this.nativeDeviceId = null;
-      if (aborted()) {
-        if (this.snapshot.status === 'connecting') this.set({ status: 'disconnected', error: null });
-        throw new Error('Bluetooth-Verbindung abgebrochen.');
-      }
+      if (aborted()) throw new Error('Bluetooth-Verbindung abgebrochen.');
       const msg = friendlyError(error, 'Bluetooth-Verbindung fehlgeschlagen.');
       this.set({ status: 'error', error: msg, deviceName: '' });
       throw new Error(msg);
@@ -227,16 +269,16 @@ class BleUart {
   }
 
   private async connectNative(opts: BleConnectOptions): Promise<void> {
-    this.prepareConnecting(opts);
+    const token = this.prepareConnecting(opts);
     try {
       await this.initNative();
       const device = await BleClient.requestDevice({ services: [opts.serviceUuid] });
-      await this.openNative(device.deviceId, device.name || '', opts);
+      await this.openNative(device.deviceId, device.name || '', opts, token);
     } catch (error) {
       if (this.snapshot.status === 'error') {
         throw error instanceof Error ? error : new Error(friendlyError(error, 'Bluetooth-Verbindung fehlgeschlagen.'));
       }
-      if (this.connectToken === null) {
+      if (token !== this.connectToken) {
         throw error instanceof Error ? error : new Error('Bluetooth-Verbindung abgebrochen.');
       }
       this.nativeDeviceId = null;
@@ -246,62 +288,85 @@ class BleUart {
     }
   }
 
-  private async openWebDevice(device: BluetoothDeviceLike, opts: BleConnectOptions): Promise<void> {
-    const token = this.connectToken;
+  private async openWebDevice(device: BluetoothDeviceLike, opts: BleConnectOptions, token: object): Promise<void> {
     const aborted = () => token !== this.connectToken;
+    let lostDuringSetup = false;
     try {
+      if (aborted()) throw new Error('Bluetooth-Verbindung abgebrochen.');
+      this.detachWebListeners();
       if (!device.gatt) throw new Error('Das Gerät bietet keinen GATT-Dienst an.');
       if (device.gatt.connected) device.gatt.disconnect();
       const server = await device.gatt.connect();
-      if (aborted()) throw new Error('Bluetooth-Verbindung abgebrochen.');
+      const ensureUsable = () => {
+        if (aborted()) throw new Error('Bluetooth-Verbindung abgebrochen.');
+        if (lostDuringSetup) throw new Error('Bluetooth-Verbindung getrennt.');
+      };
+      ensureUsable();
       this.device = device;
+      const current = device;
+      const onGattDisconnected = () => {
+        if (token !== this.connectToken || this.device !== current) return;
+        if (this.snapshot.status === 'connected') {
+          this.addLine('sys', 'Bluetooth-Verbindung getrennt.');
+          this.detachWebListeners();
+          this.device = null;
+          this.txChar = null;
+          this.rxChar = null;
+          this.set({ status: 'disconnected' });
+        } else if (this.snapshot.status === 'connecting') {
+          // The link dropped while GATT setup was still running.
+          lostDuringSetup = true;
+        }
+      };
+      this.webDisconnectDevice = device;
+      this.webDisconnectHandler = onGattDisconnected;
+      device.addEventListener('gattserverdisconnected', onGattDisconnected);
       const service = await server.getPrimaryService(opts.serviceUuid);
+      ensureUsable();
       const tx = await service.getCharacteristic(opts.txUuid);
-      if (aborted()) throw new Error('Bluetooth-Verbindung abgebrochen.');
+      ensureUsable();
       this.txChar = tx;
 
-      let rx: BluetoothCharacteristicLike | null = null;
       try {
-        rx = await service.getCharacteristic(opts.rxUuid);
+        const rx = await service.getCharacteristic(opts.rxUuid);
+        ensureUsable();
         await rx.startNotifications?.();
-        rx.addEventListener('characteristicvaluechanged', (event: Event) => {
+        ensureUsable();
+        const rxHandler = (event: Event) => {
+          if (token !== this.connectToken) return;
           const target = event.target as unknown as { value?: DataView };
           if (target?.value) {
             this.handleRxBytes(target.value);
           }
-        });
+        };
+        rx.addEventListener('characteristicvaluechanged', rxHandler);
         this.rxChar = rx;
-      } catch {
+        this.rxEventChar = rx;
+        this.rxValueHandler = rxHandler;
+      } catch (error) {
+        if (aborted() || lostDuringSetup) throw error;
         this.addLine('sys', 'Benachrichtigungen (RX) nicht verfügbar – Senden ist möglich.');
       }
 
-      const current = device;
-      device.addEventListener('gattserverdisconnected', () => {
-        if (this.device === current && this.snapshot.status === 'connected') {
-          this.addLine('sys', 'Bluetooth-Verbindung getrennt.');
-          this.device = null;
-          this.set({ status: 'disconnected' });
-        }
-      });
-
-      if (aborted()) throw new Error('Bluetooth-Verbindung abgebrochen.');
+      ensureUsable();
       const name = device.name || 'BLE-UART-Gerät';
       this.lastWeb = { device, opts };
       this.set({ status: 'connected', deviceName: name, error: null });
       this.addLine('sys', `Verbunden mit ${name}`);
     } catch (error) {
-      try {
-        device.gatt?.disconnect();
-      } catch {
-        // ignore cleanup errors
+      // Only this attempt (or an explicit cancel without a newer attempt) may clean up.
+      if (token === this.connectToken || this.connectToken === null) {
+        try {
+          device.gatt?.disconnect();
+        } catch {
+          // ignore cleanup errors
+        }
+        this.detachWebListeners();
+        this.txChar = null;
+        this.rxChar = null;
+        this.device = null;
       }
-      this.txChar = null;
-      this.rxChar = null;
-      this.device = null;
-      if (aborted()) {
-        if (this.snapshot.status === 'connecting') this.set({ status: 'disconnected', error: null });
-        throw new Error('Bluetooth-Verbindung abgebrochen.');
-      }
+      if (aborted()) throw new Error('Bluetooth-Verbindung abgebrochen.');
       const msg = friendlyError(error, 'Bluetooth-Verbindung fehlgeschlagen.');
       this.set({ status: 'error', error: msg, deviceName: '', lines: this.snapshot.lines });
       throw new Error(msg);
@@ -424,15 +489,16 @@ class BleUart {
         this.set({ status: 'error', error: msg, deviceName: '' });
         throw new Error(msg);
       }
-      this.prepareConnecting(opts);
+      const token = this.prepareConnecting(opts);
       try {
         await this.initNative();
       } catch (error) {
+        if (token !== this.connectToken) throw new Error('Bluetooth-Verbindung abgebrochen.');
         const msg = friendlyError(error, 'Bluetooth konnte nicht aktiviert werden.');
         this.set({ status: 'error', error: msg, deviceName: '' });
         throw new Error(msg);
       }
-      await this.openNative(entry.deviceId, entry.name, opts);
+      await this.openNative(entry.deviceId, entry.name, opts, token);
       return;
     }
     const device = this.scannedWeb.get(id);
@@ -441,8 +507,8 @@ class BleUart {
       this.set({ status: 'error', error: msg, deviceName: '' });
       throw new Error(msg);
     }
-    this.prepareConnecting(opts);
-    await this.openWebDevice(device, opts);
+    const token = this.prepareConnecting(opts);
+    await this.openWebDevice(device, opts, token);
   }
 
   async connect(opts: BleConnectOptions): Promise<void> {
@@ -457,7 +523,7 @@ class BleUart {
       this.set({ status: 'error', error: msg });
       throw new Error(msg);
     }
-    this.prepareConnecting(opts);
+    const token = this.prepareConnecting(opts);
     let device: BluetoothDeviceLike;
     try {
       const optionalServices = Array.from(
@@ -465,11 +531,12 @@ class BleUart {
       );
       device = await api.requestDevice({ acceptAllDevices: true, optionalServices });
     } catch (error) {
+      if (token !== this.connectToken) throw new Error('Bluetooth-Verbindung abgebrochen.');
       const msg = friendlyError(error, 'Bluetooth-Verbindung fehlgeschlagen.');
       this.set({ status: 'error', error: msg, deviceName: '', lines: this.snapshot.lines });
       throw new Error(msg);
     }
-    await this.openWebDevice(device, opts);
+    await this.openWebDevice(device, opts, token);
   }
 
   async send(text: string, mode: 'text' | 'hex' = 'text', appendNewline = true): Promise<boolean> {
@@ -521,15 +588,16 @@ class BleUart {
         this.set({ status: 'error', error: msg, deviceName: '' });
         throw new Error(msg);
       }
-      this.prepareConnecting(last.opts);
+      const token = this.prepareConnecting(last.opts);
       try {
         await this.initNative();
       } catch (error) {
+        if (token !== this.connectToken) throw new Error('Bluetooth-Verbindung abgebrochen.');
         const msg = friendlyError(error, 'Bluetooth konnte nicht aktiviert werden.');
         this.set({ status: 'error', error: msg, deviceName: '' });
         throw new Error(msg);
       }
-      await this.openNative(last.deviceId, last.name, last.opts);
+      await this.openNative(last.deviceId, last.name, last.opts, token);
       return;
     }
     const last = this.lastWeb;
@@ -538,8 +606,8 @@ class BleUart {
       this.set({ status: 'error', error: msg, deviceName: '' });
       throw new Error(msg);
     }
-    this.prepareConnecting(last.opts);
-    await this.openWebDevice(last.device, last.opts);
+    const token = this.prepareConnecting(last.opts);
+    await this.openWebDevice(last.device, last.opts, token);
   }
 
   disconnect(): void {
@@ -556,6 +624,7 @@ class BleUart {
     }
     const wasConnected = this.snapshot.status === 'connected';
     this.rxBuffer = '';
+    this.detachWebListeners();
     this.device = null;
     this.txChar = null;
     this.rxChar = null;

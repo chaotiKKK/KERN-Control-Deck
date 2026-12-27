@@ -1,7 +1,7 @@
 {
   "name": "kern-control-deck",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "KERN Control Deck – lokale Steuerzentrale für Geräte, Automationen und die Chameleon-Drohne (Browser, Android-APK, Windows)",
   "author": "KERN",
   "type": "module",
@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --pretty false",
+    "test": "vitest run",
     "preview": "vite preview",
     "desktop": "electron .",
     "dist:win": "npm run build && electron-builder --win portable --x64",
@@ -37,7 +38,8 @@
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "typescript": "^7.1.2",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   },
   "build": {
     "appId": "de.kern.controldeck",
