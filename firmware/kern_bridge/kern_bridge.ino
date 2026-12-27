@@ -232,6 +232,34 @@ static void handleLine(const String &rawLine) {
   String line = rawLine;
   line.trim();
   if (line.length() == 0) return;
+
+  // Serielle Befehle fuer nRF24-Profile (alle Profile sind unverifiziert).
+  if (line.equalsIgnoreCase("profiles")) {
+    Serial.println("nRF24-Profile (alle UNVERIFIED):");
+    for (uint8_t i = 0; i < CandidateLink::PROFILE_COUNT; i++) {
+      CandidateLink::setProfile(i);
+      Serial.print("  ");
+      Serial.print(i);
+      Serial.print(": ");
+      Serial.println(CandidateLink::profileName());
+    }
+    CandidateLink::setProfile(KERN_RADIO_PROFILE);
+    return;
+  }
+  if (line.startsWith("profile ")) {
+    int index = line.substring(8).toInt();
+    if (CandidateLink::setProfile((uint8_t)index)) {
+      Serial.print("nRF24-Profil gesetzt: ");
+      Serial.print(CandidateLink::profile());
+      Serial.print(" = ");
+      Serial.print(CandidateLink::profileName());
+      Serial.println(" (UNVERIFIED)");
+    } else {
+      Serial.println("Unbekanntes Profil. 'profiles' zeigt die Liste.");
+    }
+    return;
+  }
+
   if (!line.startsWith("{")) return;
   handleJsonLine(line);
 }
@@ -241,7 +269,10 @@ class KernBleServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer *server) override {
     bleConnected = true;
     bleRxBuffer = "";
-    sendLine("{\"t\":\"hello\",\"fw\":\"kern-bridge-ref\",\"proto\":1,\"radio\":\"candidate-unverified\"}");
+    String hello = "{\"t\":\"hello\",\"fw\":\"kern-bridge-ref\",\"proto\":1,\"radio\":\"candidate-unverified\",\"profile\":\"";
+    hello += CandidateLink::profileName();
+    hello += "\"}";
+    sendLine(hello);
   }
   void onDisconnect(BLEServer *server) override {
     bleConnected = false;
@@ -272,7 +303,9 @@ class KernBleWriteCallbacks : public BLECharacteristicCallbacks {
 
 static void onWsEvent(uint8_t num, WStype_t type, uint8_t *payload, size_t length) {
   if (type == WStype_CONNECTED) {
-    String hello = "{\"t\":\"hello\",\"fw\":\"kern-bridge-ref\",\"proto\":1,\"radio\":\"candidate-unverified\"}";
+    String hello = "{\"t\":\"hello\",\"fw\":\"kern-bridge-ref\",\"proto\":1,\"radio\":\"candidate-unverified\",\"profile\":\"";
+    hello += CandidateLink::profileName();
+    hello += "\"}";
     webSocket.sendTXT(num, hello.c_str());
   } else if (type == WStype_TEXT) {
     String line;
@@ -292,6 +325,10 @@ void setup() {
 
   if (!CandidateLink::begin()) {
     Serial.println("WARNUNG: nRF24L01+ nicht gefunden. Transporte laufen, Funk ist inaktiv.");
+  } else {
+    Serial.print("nRF24-Profil: ");
+    Serial.print(CandidateLink::profileName());
+    Serial.println(" (UNVERIFIED - nicht fuer 234407 verifiziert)");
   }
 
   WiFi.mode(KERN_AP_MODE ? WIFI_AP : WIFI_STA);

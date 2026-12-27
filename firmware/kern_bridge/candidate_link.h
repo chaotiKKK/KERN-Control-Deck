@@ -39,8 +39,19 @@ struct ControlState {
 //   byte 8..9: Sequenz (little endian, uint16)
 //   byte 10..14: reserviert (0)
 //   byte 15: Pruefsumme (Summe bytes 0..14 modulo 256)
+// nRF24-only radio profiles. These are parameter presets, not verified protocols.
+// Every profile stays marked unverified until a real transmitter or capture confirms it.
 namespace CandidateLink {
+  static const uint8_t PROFILE_COUNT = 5;
+
   bool begin();
   bool ready();
   bool send(const ControlState &state);
+
+  // Select a profile by index. Returns false for an unknown index.
+  bool setProfile(uint8_t index);
+  uint8_t profile();
+  const char *profileName();
+  // Always false: no profile is verified for the Chameleon 234407.
+  bool profileVerified();
 }

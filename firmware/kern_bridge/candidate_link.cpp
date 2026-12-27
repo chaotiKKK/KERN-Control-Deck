@@ -6,27 +6,67 @@
 // Kandidaten-Adresse: reiner Platzhalter ("KERN1"), kein Bezug zur 234407.
 static const uint8_t CANDIDATE_ADDRESS[5] = {0x4B, 0x45, 0x52, 0x4E, 0x31};
 
+struct RadioProfileSettings {
+  const char *name;
+  uint8_t channel;
+  rf24_datarate_e dataRate;
+  const uint8_t *address;
+  rf24_crclength_e crc;
+  uint8_t payload;
+};
+
+// nRF24-only presets. All values are unverified placeholders or common variants.
+// None of these profiles is known to match the Chameleon 234407.
+static const uint8_t PROFILE_ADDRESS_ALT[5] = {0xCC, 0xCC, 0xCC, 0xCC, 0xCC};
+
+static const RadioProfileSettings RADIO_PROFILES[CandidateLink::PROFILE_COUNT] = {
+  {"Candidate original (unverified)", 40, RF24_1MBPS, CANDIDATE_ADDRESS, RF24_CRC_16, 16},
+  {"250 kbps (unverified)", 40, RF24_250KBPS, CANDIDATE_ADDRESS, RF24_CRC_16, 16},
+  {"2 Mbps (unverified)", 40, RF24_2MBPS, CANDIDATE_ADDRESS, RF24_CRC_16, 16},
+  {"CRC8 (unverified)", 40, RF24_1MBPS, PROFILE_ADDRESS_ALT, RF24_CRC_8, 16},
+  {"No CRC (unverified)", 40, RF24_1MBPS, CANDIDATE_ADDRESS, RF24_CRC_DISABLED, 16}
+};
+
 static RF24 radio(KERN_NRF_CE_PIN, KERN_NRF_CSN_PIN);
 static bool radioReady = false;
+static uint8_t currentProfile = KERN_RADIO_PROFILE;
+
+static void applyProfile(uint8_t index) {
+  const RadioProfileSettings &profile = RADIO_PROFILES[index];
+  radio.setChannel(profile.channel);
+  radio.setDataRate(profile.dataRate);
+  radio.setAutoAck(false);
+  radio.setCRCLength(profile.crc);
+  radio.setPayloadSize(profile.payload);
+  radio.setPALevel(RF24_PA_LOW); // Zum Testen niedrigste Leistung verwenden
+  radio.openWritingPipe(profile.address);
+  radio.stopListening();
+}
 
 namespace CandidateLink {
 
 bool begin() {
   radioReady = radio.begin();
   if (!radioReady) return false;
-  // Kandidaten-Einstellungen. Nach der Analyse durch die echten Werte ersetzen.
-  radio.setChannel(KERN_CANDIDATE_CHANNEL);
-  radio.setDataRate(RF24_1MBPS);
-  radio.setAutoAck(false);
-  radio.setCRCLength(RF24_CRC_16);
-  radio.setPayloadSize(KERN_CANDIDATE_PAYLOAD);
-  radio.setPALevel(RF24_PA_LOW); // Zum Testen niedrigste Leistung verwenden
-  radio.openWritingPipe(CANDIDATE_ADDRESS);
-  radio.stopListening();
+  if (currentProfile >= PROFILE_COUNT) currentProfile = 0;
+  applyProfile(currentProfile);
   return true;
 }
 
 bool ready() { return radioReady; }
+
+bool setProfile(uint8_t index) {
+  if (index >= PROFILE_COUNT) return false;
+  currentProfile = index;
+  if (radioReady) applyProfile(currentProfile);
+  return true;
+}
+
+uint8_t profile() { return currentProfile; }
+
+const char *profileName() { return RADIO_PROFILES[currentProfile].name; }
+
+bool profileVerified() { return false; }
 
 static int8_t toInt8(float value) {
   float clamped = constrain(value, -1.0f, 1.0f);

@@ -29,6 +29,10 @@
 #define KERN_CANDIDATE_CHANNEL 40
 #define KERN_CANDIDATE_PAYLOAD 16
 
+// nRF24-only radio profile index at boot. All profiles are unverified.
+// 0 = Candidate original, 1 = 250 kbps, 2 = 2 Mbps, 3 = CRC8, 4 = No CRC.
+#define KERN_RADIO_PROFILE 0
+
 // Heartbeat: Ohne gueltigen Befehl von KERN laenger als diesen Wert -> neutrale Pakete
 #define KERN_HEARTBEAT_TIMEOUT_MS 500UL
 // Steuerrate der Bridge Richtung Funk
