@@ -1,7 +1,7 @@
 {
   "name": "kern-control-deck",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "KERN Control Deck – lokale Steuerzentrale für Geräte, Automationen und die Chameleon-Drohne (Browser, Android-APK, Windows)",
   "author": "KERN",
   "type": "module",
@@ -14,7 +14,8 @@
     "desktop": "electron .",
     "dist:win": "npm run build && electron-builder --win portable --x64",
     "android:sync": "npm run build && cap sync android",
-    "android:apk": "cd android && gradlew assembleDebug"
+    "android:apk": "cd android && gradlew assembleDebug",
+    "android:release": "npm run android:sync && cd android && gradlew assembleRelease"
   },
   "dependencies": {
     "@capacitor-community/bluetooth-le": "^9.0.0",

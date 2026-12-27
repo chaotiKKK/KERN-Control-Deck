@@ -1,4 +1,5 @@
 import type { Action, AppEvent, AppState, Automation, CustomPluginDefinition, Device, PluginState, Trigger } from '../types';
+import { DEFAULT_WS_URL, normalizeBridgeUrl } from '../lib/bridgeProtocol';
 import { BUILTIN_PLUGINS, mapCustomPlugin, parseCustomPlugin } from './plugins';
 
 export const STATE_VERSION = 1;
@@ -9,6 +10,7 @@ export const DEFAULT_SETTINGS: AppState['settings'] = {
   accent: 'lime',
   reduceMotion: false,
   startPage: 'dashboard',
+  bridgeUrl: DEFAULT_WS_URL,
 };
 
 function seedPlugins(): PluginState[] {
@@ -43,8 +45,8 @@ function seedEvents(now: number): AppEvent[] {
       ts: now - 1000 * 60 * 18,
       category: 'device',
       level: 'info',
-      title: 'Chameleon Drohne im Simulator bereit',
-      detail: 'Smyths Toys Ref. 234407 · 2,4 GHz · Simulator aktiv.',
+      title: 'Chameleon Drohne bereit',
+      detail: 'Smyths Toys Ref. 234407 · 2,4 GHz · Bridge verbinden, um zu steuern.',
     },
     {
       id: 'evt-seed-4',
@@ -70,7 +72,7 @@ export function createSeedState(): AppState {
       icon: 'drone',
       favorite: true,
       state: { battery: 87, ledMode: 0 },
-      config: { mode: 'simulator' },
+      config: { mode: 'bridge', transport: 'ws' },
       createdAt: now - 1000 * 60 * 60 * 24 * 5,
     },
     {
@@ -363,12 +365,28 @@ export function sanitizeImportedState(raw: unknown): AppState {
   ];
 
   const rawSettings = isRecord(obj.settings) ? obj.settings : {};
+  const storedBridgeUrl = devices.find((d) => d.kind === 'drone' && typeof d.config.wsUrl === 'string')?.config.wsUrl;
+  let bridgeUrl = DEFAULT_WS_URL;
+  const requestedBridgeUrl =
+    typeof rawSettings.bridgeUrl === 'string' && rawSettings.bridgeUrl.trim()
+      ? rawSettings.bridgeUrl
+      : typeof storedBridgeUrl === 'string'
+        ? storedBridgeUrl
+        : '';
+  if (requestedBridgeUrl.trim()) {
+    try {
+      bridgeUrl = normalizeBridgeUrl(requestedBridgeUrl);
+    } catch {
+      bridgeUrl = DEFAULT_WS_URL;
+    }
+  }
   const settings: AppState['settings'] = {
     confirmCritical: rawSettings.confirmCritical !== false,
     temperatureUnit: rawSettings.temperatureUnit === 'F' ? 'F' : 'C',
     accent: ACCENTS.includes(rawSettings.accent) ? rawSettings.accent : 'lime',
     reduceMotion: Boolean(rawSettings.reduceMotion),
     startPage: PAGES.includes(rawSettings.startPage) ? rawSettings.startPage : 'dashboard',
+    bridgeUrl,
   };
 
   const events: AppEvent[] = Array.isArray(obj.events)

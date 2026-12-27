@@ -89,7 +89,7 @@ const BRIDGE_PROTOCOL_JSON = {
 };
 
 export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void }) {
-  const { state, plugins, addDevice, updateDeviceInfo, addEvent, notify } = useStore();
+  const { state, plugins, addDevice, updateDeviceInfo, updateSettings, addEvent, notify } = useStore();
   const serial = useSerialBridge();
   const ble = useBleUart();
   const ws = useWsBridge();
@@ -99,7 +99,9 @@ export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void
   const [serialBusy, setSerialBusy] = useState(false);
   const [bleBusy, setBleBusy] = useState(false);
   const [wsBusy, setWsBusy] = useState(false);
-  const [wsUrl, setWsUrl] = useState(String(state.devices.find((d) => d.kind === 'drone')?.config.wsUrl ?? DEFAULT_WS_URL));
+  const [wsUrl, setWsUrl] = useState(
+    String(state.settings.bridgeUrl || state.devices.find((d) => d.kind === 'drone')?.config.wsUrl || DEFAULT_WS_URL),
+  );
   const [copied, setCopied] = useState(false);
   const monitorRef = useRef<HTMLDivElement | null>(null);
   const wsMonitorRef = useRef<HTMLDivElement | null>(null);
@@ -162,7 +164,7 @@ export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void
     try {
       await serialBridge.connect(baud);
       addEvent('bridge', 'success', 'USB-Bridge verbunden', `${baud} Baud · ${serialBridge.getSnapshot().portLabel || 'Serielles Gerät'}`);
-      notify('USB-Bridge verbunden. Im Flugstudio die Quelle auf „USB-Bridge“ stellen.', 'success');
+      notify('USB-Bridge verbunden. Im Flugstudio den Bridge-Weg „USB“ wählen.', 'success');
     } catch (error) {
       const msg = friendlyError(error, 'Bridge konnte nicht verbunden werden.');
       addEvent('bridge', 'error', 'Bridge-Verbindung fehlgeschlagen', msg);
@@ -190,10 +192,11 @@ export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void
       const normalized = normalizeBridgeUrl(wsUrl);
       await wsBridge.connect(normalized);
       setWsUrl(normalized);
+      updateSettings({ bridgeUrl: normalized });
       const drone = state.devices.find((d) => d.kind === 'drone');
-      if (drone) updateDeviceInfo(drone.id, { name: drone.name, room: drone.room, config: { wsUrl: normalized } });
+      if (drone) updateDeviceInfo(drone.id, { name: drone.name, room: drone.room, config: { mode: 'bridge', wsUrl: normalized } });
       addEvent('bridge', 'success', 'WLAN-Bridge verbunden', normalized);
-      notify('WLAN-Bridge verbunden. Im Flugstudio bei „Bridge“ den Weg „WLAN“ wählen.', 'success');
+      notify('WLAN-Bridge verbunden. Die Adresse ist in den Einstellungen gespeichert.', 'success');
     } catch (error) {
       const msg = friendlyError(error, 'WLAN-Bridge konnte nicht verbunden werden.');
       addEvent('bridge', 'error', 'WLAN-Bridge-Verbindung fehlgeschlagen', msg);
@@ -236,9 +239,9 @@ export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void
           typeId: 'uart-terminal',
           icon: 'bluetooth',
         });
-        notify(created ? 'Verbunden. Das UART-Gerät wurde unter „Geräte“ angelegt. In Flugstudio: Bridge-Weg „Bluetooth“.' : 'Verbunden. Im Flugstudio bei „Bridge“ den Weg „Bluetooth“ wählen.', 'success');
+        notify(created ? 'Verbunden. Das UART-Gerät wurde unter „Geräte“ angelegt. Im Flugstudio den Bridge-Weg „Bluetooth“ wählen.' : 'Verbunden. Im Flugstudio den Bridge-Weg „Bluetooth“ wählen.', 'success');
       } else {
-        notify(`Verbunden mit ${snap.deviceName || 'BLE-Gerät'}. Im Flugstudio bei „Bridge“ den Weg „Bluetooth“ wählen.`, 'success');
+        notify(`Verbunden mit ${snap.deviceName || 'BLE-Gerät'}. Im Flugstudio den Bridge-Weg „Bluetooth“ wählen.`, 'success');
       }
     } catch (error) {
       const msg = friendlyError(error, 'Bluetooth-Verbindung fehlgeschlagen.');
@@ -261,7 +264,7 @@ export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void
       <PageHeader
         eyebrow="Transporte & Diagnose"
         title="Verbindungen"
-        description="USB-, Bluetooth-LE- und WLAN-Bridge, Diagnose und Protokoll. Der Simulator funktioniert immer – für echte Hardware brauchst du eine passende Bridge."
+        description="USB-, Bluetooth-LE- und WLAN-Bridge, Diagnose und Protokoll. Die Bridge-Adresse für WLAN lässt sich in den Einstellungen dauerhaft speichern."
         actions={
           <button type="button" className="btn primary" onClick={() => onNavigate(drones[0] ? 'flight' : 'devices')}>
             <Play size={16} /> {drones[0] ? 'Zum Flugstudio' : 'Zu den Geräten'}
@@ -325,7 +328,7 @@ export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void
               <div className="bridge-info-row">
                 <span><StatusDot tone="ok" pulse /> {serial.portLabel || 'Serielles Gerät'}</span>
                 <span className="mono">{serial.baud} Baud · 8N1 · NDJSON</span>
-                <span>{drones[0] ? `Drohnen-Quelle: ${drones[0].config.mode === 'bridge' ? 'USB-Bridge' : 'Simulator'}` : 'Keine Drohne angelegt'}</span>
+                <span>{drones[0] ? `Drohnen-Quelle: ${TRANSPORT_LONG[transportFromConfig(drones[0].config)]}` : 'Keine Drohne angelegt'}</span>
               </div>
             )}
 
@@ -377,7 +380,7 @@ export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void
                   <span className="setup-num">3</span>
                   <div>
                     <strong>Im Flugstudio scharfschalten</strong>
-                    <p>Im Flugstudio „Bridge“ wählen und den Bridge-Weg USB, Bluetooth oder WLAN verbinden. Dann scharfschalten und abheben. Bei Verbindungsverlust entschärft KERN lokal; die Motoren kann nur die Bridge-Firmware über ihren Heartbeat-Timeout stoppen, weil über eine getrennte Leitung kein Befehl mehr ankommt.</p>
+                    <p>Im Flugstudio den Bridge-Weg USB, Bluetooth oder WLAN verbinden. Dann scharfschalten und abheben. Bei Verbindungsverlust entschärft KERN sofort lokal und verbindet sich automatisch neu; die Motoren stoppt die Bridge-Firmware über ihren Heartbeat-Timeout, weil über eine getrennte Leitung kein Befehl mehr ankommt.</p>
                   </div>
                 </li>
               </ol>
@@ -412,7 +415,7 @@ export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void
             </div>
 
             <InlineNote tone="warn">
-              <strong>Wichtig zur Chameleon Ref. 234407:</strong> Das Gerät funkt mit 2,4 GHz und einem eigenen, nicht öffentlich dokumentierten Protokoll. KERN sendet nicht direkt auf 2,4 GHz. Der Simulator bildet alle Bedienelemente nach. Für echte Flüge muss die Bridge (z. B. ESP32 + nRF24L01) das passende Funkprotokoll sprechen. Wie du es ermittelst, steht in <code>docs/FUNKPROTOKOLL.md</code>.
+              <strong>Wichtig zur Chameleon Ref. 234407:</strong> Das Gerät funkt mit 2,4 GHz und einem eigenen, nicht öffentlich dokumentierten Protokoll. KERN sendet nicht direkt auf 2,4 GHz. Für echte Flüge muss die Bridge (z. B. ESP32 + nRF24L01) das passende Funkprotokoll sprechen. Die Referenz-Firmware nutzt bisher nur ein Kandidatenformat und steuert die 234407 nicht. Wie du das Protokoll ermittelst, steht in <code>docs/FUNKPROTOKOLL.md</code>.
             </InlineNote>
           </section>
 
@@ -504,7 +507,7 @@ export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void
             </div>
 
             <p className="field-hint">
-              Die Bridge muss im gleichen WLAN sein wie dieses Gerät. Ein ESP32 kann USB, Bluetooth LE und WLAN gleichzeitig anbieten. Nach dem Verbinden im Flugstudio „Bridge“ wählen und den Weg „WLAN“ aktivieren.
+              Die Bridge muss im gleichen WLAN sein wie dieses Gerät. Ein ESP32 kann USB, Bluetooth LE und WLAN gleichzeitig anbieten. Die hier verwendete Adresse wird beim Verbinden auch als Bridge-Adresse in den Einstellungen gespeichert und für das automatische Wiederverbinden genutzt.
             </p>
           </section>
 
@@ -598,11 +601,11 @@ export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void
               </li>
               <li>
                 <span><Radio size={15} /> Drohnen-Quelle</span>
-                <strong>{drones[0] ? (drones[0].config.mode === 'bridge' ? TRANSPORT_LONG[transportFromConfig(drones[0].config)] : 'Simulator') : 'Keine Drohne'}</strong>
+                <strong>{drones[0] ? TRANSPORT_LONG[transportFromConfig(drones[0].config)] : 'Keine Drohne'}</strong>
               </li>
               <li>
-                <span><RefreshCw size={15} /> Simulator</span>
-                <strong className="text-ok">Immer verfügbar</strong>
+                <span><RefreshCw size={15} /> Wiederverbinden</span>
+                <strong className="text-ok">Automatisch nach Abbruch</strong>
               </li>
             </ul>
           </section>
@@ -616,7 +619,7 @@ export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void
               Smartphones, Tablets und PCs dürfen nicht ohne Weiteres auf dem 2,4-GHz-Spielzeugfunk senden – und sie haben kein passendes Funkmodul dafür. Die Bridge übernimmt den Funkteil und wird per USB, Bluetooth LE oder WLAN angesprochen.
             </p>
             <p>
-              Im Simulator von KERN brauchst du keine Hardware: Steuerknüppel, LEDs, Tempo, Headless-Modus, 360°-Stunt, Rückkehr und Akkuverbrauch werden lokal nachgebildet.
+              Bei einem Verbindungsabbruch entschärft KERN die Drohne sofort, warnt deutlich und verbindet sich automatisch neu. Die Bridge-Firmware stoppt die Motoren zusätzlich nach spätestens 500 ms ohne Heartbeat und sendet neutrale Pakete.
             </p>
           </section>
 

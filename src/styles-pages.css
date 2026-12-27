@@ -3584,3 +3584,523 @@
 [data-reduce-motion='true'] .drone-art .rotor {
   animation: none !important;
 }
+
+/* Automatic bridge search */
+
+.auto-bridge {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 11px;
+}
+
+.btn.auto-bridge-btn {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.btn.auto-bridge-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  filter: brightness(1.08);
+}
+
+.auto-bridge-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.auto-bridge-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(7, 11, 15, 0.55);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.auto-bridge-note.tone-error {
+  color: #ffb3ba;
+  border-color: rgba(255, 99, 112, 0.32);
+  background: var(--danger-soft);
+}
+
+.auto-bridge-note.tone-success {
+  color: #a6f3c8;
+  border-color: rgba(84, 227, 154, 0.28);
+  background: var(--ok-soft);
+}
+
+.auto-bridge .link-btn {
+  align-self: flex-start;
+  font-size: 12px;
+}
+
+.auto-bridge-attempts {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(4, 7, 10, 0.5);
+  padding: 7px 9px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.auto-bridge-attempts summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--text-2);
+}
+
+.auto-bridge-attempts ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.auto-bridge-attempts li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.4;
+  word-break: break-word;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.auto-bridge-attempts .attempt-mark {
+  flex-shrink: 0;
+  width: 12px;
+  color: var(--muted);
+}
+
+.auto-bridge-attempts li.is-ok .attempt-mark {
+  color: #54e39a;
+}
+
+.auto-bridge-attempts li.is-ok strong {
+  color: #9af0c0;
+}
+
+.auto-bridge-attempts li.is-miss strong {
+  color: var(--muted);
+}
+
+/* Black box / flight recorder */
+
+.flight-recorder {
+  padding: 16px 16px 14px;
+}
+
+.recorder-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.recorder-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 10px;
+}
+
+.recorder-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.recorder-filter:hover {
+  color: var(--text);
+  border-color: var(--border-3);
+}
+
+.recorder-filter.is-active {
+  color: var(--text);
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.recorder-filter span {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  opacity: 0.8;
+}
+
+.recorder-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  max-height: 310px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(4, 7, 10, 0.55);
+}
+
+.recorder-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+}
+
+.recorder-entry:last-child {
+  border-bottom: none;
+}
+
+.recorder-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.recorder-meta time {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--muted-2);
+  white-space: nowrap;
+}
+
+.recorder-kind {
+  display: inline-block;
+  padding: 2px 5px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+}
+
+.recorder-kind.kind-command {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.recorder-kind.kind-mode {
+  color: var(--cyan);
+  background: var(--cyan-soft);
+}
+
+.recorder-kind.kind-connection {
+  color: var(--violet);
+  background: var(--violet-soft);
+}
+
+.recorder-kind.kind-error {
+  color: #ff9aa3;
+  background: var(--danger-soft);
+}
+
+.recorder-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.recorder-text strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.recorder-text span {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.recorder-entry.level-warn .recorder-text strong {
+  color: #ffd28a;
+}
+
+.recorder-entry.kind-error .recorder-text strong {
+  color: #ffb3ba;
+}
+
+.recorder-empty {
+  margin: 0 0 10px;
+  padding: 14px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.recorder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.recorder-actions .btn {
+  gap: 5px;
+}
+
+.recorder-actions .recorder-clear {
+  margin-left: auto;
+}
+
+.recorder-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+/* Auto-connect candidate dialog */
+
+.auto-candidate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.auto-candidate {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 12px 13px;
+  border-radius: 14px;
+  border: 1px solid var(--border-2);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.auto-candidate:hover:not(:disabled),
+.auto-candidate:focus-visible {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.auto-candidate:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.auto-candidate-icon {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--accent);
+}
+
+.auto-candidate-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.auto-candidate-text strong {
+  font-size: 13.5px;
+}
+
+.auto-candidate-text span {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.auto-candidate-go {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+
+@media (max-width: 520px) {
+  .recorder-actions .btn {
+    flex: 1 1 calc(50% - 3px);
+    justify-content: center;
+  }
+
+  .recorder-actions .recorder-clear {
+    margin-left: 0;
+  }
+
+  .auto-candidate {
+    align-items: flex-start;
+  }
+}
+
+/* In the flight command column the URL field must keep its natural height. */
+.arm-box .bridge-url-field {
+  flex: 0 0 auto;
+}
+
+/* Connection-loss warning and automatic reconnect */
+.link-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border-2);
+  background: var(--panel-2, rgba(255, 255, 255, 0.04));
+}
+
+.link-alert-lost {
+  border-color: rgba(255, 99, 112, 0.55);
+  background: linear-gradient(135deg, rgba(255, 99, 112, 0.2), rgba(255, 99, 112, 0.08));
+  box-shadow: 0 0 0 1px rgba(255, 99, 112, 0.14), 0 12px 34px rgba(0, 0, 0, 0.25);
+  animation: link-alert-pulse 1.8s ease-in-out 3;
+}
+
+.link-alert-restored {
+  border-color: rgba(84, 227, 154, 0.4);
+  background: linear-gradient(135deg, rgba(84, 227, 154, 0.16), rgba(84, 227, 154, 0.05));
+}
+
+@keyframes link-alert-pulse {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(255, 99, 112, 0.14), 0 12px 34px rgba(0, 0, 0, 0.25); }
+  50% { box-shadow: 0 0 0 3px rgba(255, 99, 112, 0.35), 0 12px 34px rgba(0, 0, 0, 0.25); }
+}
+
+.link-alert-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.link-alert-lost .link-alert-icon { color: var(--danger); background: rgba(255, 99, 112, 0.18); }
+.link-alert-restored .link-alert-icon { color: var(--ok); background: rgba(84, 227, 154, 0.16); }
+
+.link-alert-body {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.link-alert-body strong {
+  font-family: var(--font-display);
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+
+.link-alert-lost .link-alert-body strong { color: var(--danger); }
+.link-alert-restored .link-alert-body strong { color: var(--ok); }
+
+.link-alert-body span {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2, var(--muted));
+  overflow-wrap: anywhere;
+}
+
+.link-alert-body .link-alert-error {
+  color: var(--danger);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.link-alert-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-self: center;
+}
+
+/* Settings: bridge address */
+.bridge-url-settings {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bridge-url-settings .input {
+  flex: 1 1 230px;
+  min-width: 0;
+}
+
+.bridge-url-settings .btn {
+  flex: 0 0 auto;
+}
+
+.bridge-saved-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--ok);
+}
+
+@media (max-width: 640px) {
+  .link-alert-actions {
+    width: 100%;
+    align-self: flex-start;
+  }
+
+  .link-alert-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link-alert-lost { animation: none; }
+}

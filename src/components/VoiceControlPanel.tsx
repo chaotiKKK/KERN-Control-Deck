@@ -86,7 +86,7 @@ export function VoiceControlPanel({
           <div className="voice-live-text" aria-live="polite">
             <span className="voice-status">{statusLabel}</span>
             <strong>{interim ? `„${interim}“` : transcript ? `„${transcript}“` : 'Sag einen Befehl.'}</strong>
-            {result && <span className={`voice-result tone-${tone}`}>{result}</span>}
+            {result && !error && <span className={`voice-result tone-${tone}`}>{result}</span>}
             {error && <span className="voice-error">{error}</span>}
           </div>
         </div>

@@ -29,15 +29,24 @@ export interface BleConnectOptions {
   rxUuid: string;
 }
 
+export interface BleCandidate {
+  id: string;
+  name: string;
+  detail: string;
+  rssi?: number;
+}
+
 interface BluetoothLike {
   requestDevice(options: {
     acceptAllDevices?: boolean;
     optionalServices?: string[];
     filters?: { services?: string[] }[];
   }): Promise<BluetoothDeviceLike>;
+  getDevices?(): Promise<BluetoothDeviceLike[]>;
 }
 
 interface BluetoothDeviceLike {
+  id?: string;
   name?: string;
   gatt?: {
     connected: boolean;
@@ -88,7 +97,12 @@ class BleUart {
   private txChar: BluetoothCharacteristicLike | null = null;
   private rxChar: BluetoothCharacteristicLike | null = null;
   private nativeDeviceId: string | null = null;
+  private lastNative: { deviceId: string; name: string; opts: BleConnectOptions } | null = null;
+  private lastWeb: { device: BluetoothDeviceLike; opts: BleConnectOptions } | null = null;
+  private connectToken: object | null = null;
   private rxBuffer = '';
+  private scannedNative = new Map<string, { deviceId: string; name: string }>();
+  private scannedWeb = new Map<string, BluetoothDeviceLike>();
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -151,7 +165,8 @@ class BleUart {
     this.handleRxText(new TextDecoder().decode(bytes));
   }
 
-  private async connectNative(opts: BleConnectOptions): Promise<void> {
+  private prepareConnecting(opts: BleConnectOptions): void {
+    this.connectToken = {};
     this.rxBuffer = '';
     this.set({
       status: 'connecting',
@@ -162,36 +177,67 @@ class BleUart {
       deviceName: '',
       lines: [],
     });
-    let deviceId: string | null = null;
+  }
+
+  private async initNative(): Promise<void> {
+    // The Android manifest declares BLUETOOTH_SCAN with neverForLocation, so do not ask for location.
+    await BleClient.initialize({ androidNeverForLocation: true });
+    if (!(await BleClient.isEnabled())) {
+      await BleClient.requestEnable();
+    }
+  }
+
+  private async openNative(deviceId: string, fallbackName: string, opts: BleConnectOptions): Promise<void> {
+    const token = this.connectToken;
+    this.nativeDeviceId = deviceId;
+    this.lastNative = { deviceId, name: fallbackName, opts };
+    const aborted = () => token !== this.connectToken;
     try {
-      await BleClient.initialize();
-      if (!(await BleClient.isEnabled())) {
-        await BleClient.requestEnable();
-      }
-      const device = await BleClient.requestDevice({ services: [opts.serviceUuid] });
-      deviceId = device.deviceId;
-      this.nativeDeviceId = deviceId;
       await BleClient.connect(deviceId, (lostId) => {
         if (this.nativeDeviceId !== lostId || this.snapshot.status !== 'connected') return;
         this.nativeDeviceId = null;
         this.addLine('sys', 'Bluetooth-Verbindung getrennt.');
         this.set({ status: 'disconnected' });
       });
+      if (aborted()) throw new Error('Bluetooth-Verbindung abgebrochen.');
       try {
         await BleClient.startNotifications(deviceId, opts.serviceUuid, opts.rxUuid, (value) => this.handleRxBytes(value));
       } catch {
         this.addLine('sys', 'Benachrichtigungen (RX) nicht verfügbar – Senden ist möglich.');
       }
-      const name = device.name || 'BLE-UART-Gerät';
+      if (aborted()) throw new Error('Bluetooth-Verbindung abgebrochen.');
+      const name = fallbackName || 'BLE-UART-Gerät';
       this.set({ status: 'connected', deviceName: name, error: null });
       this.addLine('sys', `Verbunden mit ${name}`);
     } catch (error) {
-      if (deviceId) {
-        try {
-          await BleClient.disconnect(deviceId);
-        } catch {
-          // ignore cleanup errors
-        }
+      try {
+        await BleClient.disconnect(deviceId);
+      } catch {
+        // ignore cleanup errors
+      }
+      if (this.nativeDeviceId === deviceId) this.nativeDeviceId = null;
+      if (aborted()) {
+        if (this.snapshot.status === 'connecting') this.set({ status: 'disconnected', error: null });
+        throw new Error('Bluetooth-Verbindung abgebrochen.');
+      }
+      const msg = friendlyError(error, 'Bluetooth-Verbindung fehlgeschlagen.');
+      this.set({ status: 'error', error: msg, deviceName: '' });
+      throw new Error(msg);
+    }
+  }
+
+  private async connectNative(opts: BleConnectOptions): Promise<void> {
+    this.prepareConnecting(opts);
+    try {
+      await this.initNative();
+      const device = await BleClient.requestDevice({ services: [opts.serviceUuid] });
+      await this.openNative(device.deviceId, device.name || '', opts);
+    } catch (error) {
+      if (this.snapshot.status === 'error') {
+        throw error instanceof Error ? error : new Error(friendlyError(error, 'Bluetooth-Verbindung fehlgeschlagen.'));
+      }
+      if (this.connectToken === null) {
+        throw error instanceof Error ? error : new Error('Bluetooth-Verbindung abgebrochen.');
       }
       this.nativeDeviceId = null;
       const msg = friendlyError(error, 'Bluetooth-Verbindung fehlgeschlagen.');
@@ -200,39 +246,18 @@ class BleUart {
     }
   }
 
-  async connect(opts: BleConnectOptions): Promise<void> {
-    if (this.snapshot.status === 'connected' || this.snapshot.status === 'connecting') return;
-    if (isNativeAndroid()) {
-      await this.connectNative(opts);
-      return;
-    }
-    const api = getBluetoothApi();
-    if (!api) {
-      const msg = 'Web Bluetooth wird von diesem Browser nicht unterstützt. Bitte Chrome oder Edge auf localhost bzw. HTTPS verwenden.';
-      this.set({ status: 'error', error: msg });
-      throw new Error(msg);
-    }
-    this.rxBuffer = '';
-    this.set({
-      status: 'connecting',
-      error: null,
-      serviceUuid: opts.serviceUuid,
-      txUuid: opts.txUuid,
-      rxUuid: opts.rxUuid,
-      deviceName: '',
-      lines: [],
-    });
-    let device: BluetoothDeviceLike | null = null;
+  private async openWebDevice(device: BluetoothDeviceLike, opts: BleConnectOptions): Promise<void> {
+    const token = this.connectToken;
+    const aborted = () => token !== this.connectToken;
     try {
-      const optionalServices = Array.from(
-        new Set([opts.serviceUuid, opts.rxUuid, 'battery_service', 'generic_access'].filter(Boolean)),
-      );
-      device = await api.requestDevice({ acceptAllDevices: true, optionalServices });
       if (!device.gatt) throw new Error('Das Gerät bietet keinen GATT-Dienst an.');
+      if (device.gatt.connected) device.gatt.disconnect();
       const server = await device.gatt.connect();
+      if (aborted()) throw new Error('Bluetooth-Verbindung abgebrochen.');
       this.device = device;
       const service = await server.getPrimaryService(opts.serviceUuid);
       const tx = await service.getCharacteristic(opts.txUuid);
+      if (aborted()) throw new Error('Bluetooth-Verbindung abgebrochen.');
       this.txChar = tx;
 
       let rx: BluetoothCharacteristicLike | null = null;
@@ -250,29 +275,201 @@ class BleUart {
         this.addLine('sys', 'Benachrichtigungen (RX) nicht verfügbar – Senden ist möglich.');
       }
 
+      const current = device;
       device.addEventListener('gattserverdisconnected', () => {
-        if (this.snapshot.status === 'connected') {
+        if (this.device === current && this.snapshot.status === 'connected') {
           this.addLine('sys', 'Bluetooth-Verbindung getrennt.');
+          this.device = null;
           this.set({ status: 'disconnected' });
         }
       });
 
+      if (aborted()) throw new Error('Bluetooth-Verbindung abgebrochen.');
       const name = device.name || 'BLE-UART-Gerät';
+      this.lastWeb = { device, opts };
       this.set({ status: 'connected', deviceName: name, error: null });
       this.addLine('sys', `Verbunden mit ${name}`);
     } catch (error) {
       try {
-        device?.gatt?.disconnect();
+        device.gatt?.disconnect();
       } catch {
         // ignore cleanup errors
       }
-      const msg = friendlyError(error, 'Bluetooth-Verbindung fehlgeschlagen.');
       this.txChar = null;
       this.rxChar = null;
       this.device = null;
+      if (aborted()) {
+        if (this.snapshot.status === 'connecting') this.set({ status: 'disconnected', error: null });
+        throw new Error('Bluetooth-Verbindung abgebrochen.');
+      }
+      const msg = friendlyError(error, 'Bluetooth-Verbindung fehlgeschlagen.');
       this.set({ status: 'error', error: msg, deviceName: '', lines: this.snapshot.lines });
       throw new Error(msg);
     }
+  }
+
+  private async scanNative(opts: BleConnectOptions, durationMs: number): Promise<BleCandidate[]> {
+    await this.initNative();
+    const found = new Map<string, BleCandidate>();
+    try {
+      await BleClient.requestLEScan({ services: [opts.serviceUuid], allowDuplicates: false }, (result) => {
+        const deviceId = result.device?.deviceId;
+        if (!deviceId) return;
+        const rssi = typeof result.rssi === 'number' ? result.rssi : undefined;
+        const name = result.localName || result.device?.name || 'BLE-Gerät';
+        const id = `ble:${deviceId}`;
+        const previous = found.get(id);
+        if (previous && (rssi === undefined || (previous.rssi !== undefined && rssi <= previous.rssi))) return;
+        found.set(id, {
+          id,
+          name,
+          detail: rssi !== undefined ? `Bluetooth LE · ${rssi} dBm` : 'Bluetooth LE',
+          rssi,
+        });
+        this.scannedNative.set(id, { deviceId, name });
+      });
+      await new Promise<void>((resolve) => setTimeout(resolve, durationMs));
+    } finally {
+      try {
+        await BleClient.stopLEScan();
+      } catch {
+        // ignore stop errors
+      }
+    }
+    return Array.from(found.values()).sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999));
+  }
+
+  private async scanWeb(opts: BleConnectOptions, probeTimeoutMs: number): Promise<BleCandidate[]> {
+    const api = getBluetoothApi();
+    if (!api) {
+      throw new Error('Web Bluetooth wird von diesem Browser nicht unterstützt. Bitte Chrome oder Edge auf localhost bzw. HTTPS verwenden.');
+    }
+    const getDevices = api.getDevices;
+    if (typeof getDevices !== 'function') {
+      throw new Error('Dieser Browser listet Bluetooth-Geräte nicht automatisch auf. Nutze „Bluetooth-Bridge verbinden“ und wähle die Bridge im Dialog.');
+    }
+    let devices: BluetoothDeviceLike[];
+    try {
+      devices = await getDevices.call(api);
+    } catch (error) {
+      throw new Error(friendlyError(error, 'Bluetooth-Geräte konnten nicht gelesen werden.'));
+    }
+    const candidates: BleCandidate[] = [];
+    await Promise.all(
+      devices.map(async (device, index) => {
+        if (!device.gatt) return;
+        const key = `ble-web:${device.id || device.name || index}`;
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        const probe = (async () => {
+          if (device.gatt?.connected) device.gatt.disconnect();
+          const server = await device.gatt!.connect();
+          await server.getPrimaryService(opts.serviceUuid);
+        })();
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Zeitüberschreitung')), probeTimeoutMs);
+        });
+        try {
+          await Promise.race([probe, timeout]);
+          this.scannedWeb.set(key, device);
+          candidates.push({
+            id: key,
+            name: device.name || 'BLE-Gerät',
+            detail: 'Bluetooth LE · bereits freigegeben',
+          });
+        } catch {
+          // Device is not reachable, does not offer the UART service, or is not our bridge.
+          probe
+            .then(() => {
+              try {
+                if (device.gatt?.connected) device.gatt.disconnect();
+              } catch {
+                // ignore late cleanup errors
+              }
+            })
+            .catch(() => undefined);
+        } finally {
+          if (timer) clearTimeout(timer);
+          try {
+            if (device.gatt?.connected) device.gatt.disconnect();
+          } catch {
+            // ignore cleanup errors
+          }
+        }
+      }),
+    );
+    return candidates;
+  }
+
+  /**
+   * Automatic search: native Android uses a BLE scan for the UART service; browsers can
+   * only inspect devices the user already permitted (Web Bluetooth privacy rule).
+   */
+  async scanCandidates(opts: BleConnectOptions, durationMs = 2600, webProbeTimeoutMs = 1600): Promise<BleCandidate[]> {
+    if (this.snapshot.status === 'connected' || this.snapshot.status === 'connecting') {
+      throw new Error('Bluetooth ist bereits verbunden oder verbindet gerade.');
+    }
+    this.scannedNative.clear();
+    this.scannedWeb.clear();
+    if (isNativeAndroid()) return this.scanNative(opts, durationMs);
+    return this.scanWeb(opts, webProbeTimeoutMs);
+  }
+
+  /** Connects to a device returned by scanCandidates without opening a picker. */
+  async connectCandidate(id: string, opts: BleConnectOptions): Promise<void> {
+    if (this.snapshot.status === 'connected' || this.snapshot.status === 'connecting') return;
+    if (isNativeAndroid()) {
+      const entry = this.scannedNative.get(id);
+      if (!entry) {
+        const msg = 'Das Bluetooth-Gerät ist nicht mehr in der Liste. Bitte erneut suchen.';
+        this.set({ status: 'error', error: msg, deviceName: '' });
+        throw new Error(msg);
+      }
+      this.prepareConnecting(opts);
+      try {
+        await this.initNative();
+      } catch (error) {
+        const msg = friendlyError(error, 'Bluetooth konnte nicht aktiviert werden.');
+        this.set({ status: 'error', error: msg, deviceName: '' });
+        throw new Error(msg);
+      }
+      await this.openNative(entry.deviceId, entry.name, opts);
+      return;
+    }
+    const device = this.scannedWeb.get(id);
+    if (!device) {
+      const msg = 'Das Bluetooth-Gerät ist nicht mehr freigegeben. Bitte erneut suchen oder manuell verbinden.';
+      this.set({ status: 'error', error: msg, deviceName: '' });
+      throw new Error(msg);
+    }
+    this.prepareConnecting(opts);
+    await this.openWebDevice(device, opts);
+  }
+
+  async connect(opts: BleConnectOptions): Promise<void> {
+    if (this.snapshot.status === 'connected' || this.snapshot.status === 'connecting') return;
+    if (isNativeAndroid()) {
+      await this.connectNative(opts);
+      return;
+    }
+    const api = getBluetoothApi();
+    if (!api) {
+      const msg = 'Web Bluetooth wird von diesem Browser nicht unterstützt. Bitte Chrome oder Edge auf localhost bzw. HTTPS verwenden.';
+      this.set({ status: 'error', error: msg });
+      throw new Error(msg);
+    }
+    this.prepareConnecting(opts);
+    let device: BluetoothDeviceLike;
+    try {
+      const optionalServices = Array.from(
+        new Set([opts.serviceUuid, opts.rxUuid, 'battery_service', 'generic_access'].filter(Boolean)),
+      );
+      device = await api.requestDevice({ acceptAllDevices: true, optionalServices });
+    } catch (error) {
+      const msg = friendlyError(error, 'Bluetooth-Verbindung fehlgeschlagen.');
+      this.set({ status: 'error', error: msg, deviceName: '', lines: this.snapshot.lines });
+      throw new Error(msg);
+    }
+    await this.openWebDevice(device, opts);
   }
 
   async send(text: string, mode: 'text' | 'hex' = 'text', appendNewline = true): Promise<boolean> {
@@ -314,7 +511,39 @@ class BleUart {
     }
   }
 
+  /** Reconnects to the last BLE bridge after an unexpected disconnect. */
+  async reconnect(): Promise<void> {
+    if (this.snapshot.status === 'connected' || this.snapshot.status === 'connecting') return;
+    if (isNativeAndroid()) {
+      const last = this.lastNative;
+      if (!last) {
+        const msg = 'Bluetooth-Bridge ist nicht mehr bekannt. Bitte erneut verbinden.';
+        this.set({ status: 'error', error: msg, deviceName: '' });
+        throw new Error(msg);
+      }
+      this.prepareConnecting(last.opts);
+      try {
+        await this.initNative();
+      } catch (error) {
+        const msg = friendlyError(error, 'Bluetooth konnte nicht aktiviert werden.');
+        this.set({ status: 'error', error: msg, deviceName: '' });
+        throw new Error(msg);
+      }
+      await this.openNative(last.deviceId, last.name, last.opts);
+      return;
+    }
+    const last = this.lastWeb;
+    if (!last || !last.device.gatt) {
+      const msg = 'Bluetooth-Bridge ist nicht mehr freigegeben. Bitte erneut verbinden.';
+      this.set({ status: 'error', error: msg, deviceName: '' });
+      throw new Error(msg);
+    }
+    this.prepareConnecting(last.opts);
+    await this.openWebDevice(last.device, last.opts);
+  }
+
   disconnect(): void {
+    this.connectToken = null;
     if (this.nativeDeviceId) {
       const id = this.nativeDeviceId;
       this.nativeDeviceId = null;
@@ -330,6 +559,8 @@ class BleUart {
     this.device = null;
     this.txChar = null;
     this.rxChar = null;
+    this.lastNative = null;
+    this.lastWeb = null;
     this.set({ status: 'disconnected', error: null });
     if (wasConnected) this.addLine('sys', 'Verbindung getrennt.');
   }

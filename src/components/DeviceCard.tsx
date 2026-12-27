@@ -129,7 +129,7 @@ export function DeviceCard({ device, onOpen, onOpenFlight }: DeviceCardProps) {
             </div>
             <div className="mini-meta">
               <span>Akku {Math.round(Number(device.state.battery ?? 0))} %</span>
-              <span className="chip chip-xs">{device.config.mode === 'bridge' ? TRANSPORT_SHORT[transportFromConfig(device.config)] : 'Simulator'}</span>
+              <span className="chip chip-xs">{TRANSPORT_SHORT[transportFromConfig(device.config)]}</span>
             </div>
             {onOpenFlight && (
               <button

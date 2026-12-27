@@ -201,3 +201,72 @@ export const wsBridge = new WsBridge();
 export function useWsBridge(): WsSnapshot {
   return useSyncExternalStore(wsBridge.subscribe, wsBridge.getSnapshot, wsBridge.getSnapshot);
 }
+
+export interface WsProbeResult {
+  ok: boolean;
+  detail: string;
+  hello?: string;
+}
+
+/**
+ * Short, non-persistent WebSocket probe for automatic bridge discovery. Opens a socket,
+ * waits briefly for the bridge hello/telemetry line and closes it again.
+ */
+export function probeWsBridge(rawUrl: string, timeoutMs = 1400): Promise<WsProbeResult> {
+  let url: string;
+  try {
+    url = normalizeBridgeUrl(rawUrl);
+  } catch (error) {
+    return Promise.resolve({ ok: false, detail: friendlyError(error, 'Ungültige Bridge-Adresse.') });
+  }
+  if (typeof WebSocket === 'undefined') {
+    return Promise.resolve({ ok: false, detail: 'WebSocket wird hier nicht unterstützt.' });
+  }
+  return new Promise<WsProbeResult>((resolve) => {
+    let settled = false;
+    let opened = false;
+    let socket: WebSocket | null = null;
+    const finish = (result: WsProbeResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) socket.close();
+      } catch {
+        // ignore
+      }
+      resolve(result);
+    };
+    const timer = setTimeout(() => {
+      finish({ ok: false, detail: opened ? 'Keine Bridge-Begrüßung erhalten.' : 'Zeitüberschreitung.' });
+    }, timeoutMs);
+    try {
+      socket = new WebSocket(url);
+    } catch (error) {
+      finish({ ok: false, detail: friendlyError(error, 'Nicht erreichbar.') });
+      return;
+    }
+    socket.onopen = () => {
+      opened = true;
+    };
+    socket.onmessage = (event) => {
+      if (typeof event.data !== 'string') return;
+      for (const raw of event.data.split(/\r?\n/)) {
+        const line = raw.trim();
+        if (!line) continue;
+        try {
+          const message = JSON.parse(line) as { t?: unknown; fw?: unknown };
+          if (message && typeof message === 'object' && (message.t === 'hello' || message.t === 'tel' || message.t === 'pong')) {
+            const firmware = typeof message.fw === 'string' && message.fw ? ` · ${message.fw}` : '';
+            finish({ ok: true, detail: `Bridge antwortet${firmware}`, hello: line.slice(0, 160) });
+            return;
+          }
+        } catch {
+          // Ignore non-JSON banners; keep waiting for a bridge message.
+        }
+      }
+    };
+    socket.onerror = () => finish({ ok: false, detail: opened ? 'Keine Bridge-Begrüßung erhalten.' : 'Nicht erreichbar' });
+    socket.onclose = () => finish({ ok: false, detail: opened ? 'Keine Bridge-Begrüßung erhalten.' : 'Nicht erreichbar' });
+  });
+}

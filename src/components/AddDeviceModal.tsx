@@ -76,7 +76,10 @@ export function AddDeviceModal({ open, onClose, preselect, onCreated }: AddDevic
     }
     const config: Record<string, unknown> = {};
     if (activeTemplate.kind === 'http') config.baseUrl = baseUrl.trim();
-    if (activeTemplate.kind === 'drone') config.mode = 'simulator';
+    if (activeTemplate.kind === 'drone') {
+      config.mode = 'bridge';
+      config.transport = 'ws';
+    }
     const device = addDevice({
       name: name.trim(),
       room: room.trim() || 'Allgemein',

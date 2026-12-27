@@ -1,4 +1,5 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Bluetooth,
@@ -183,7 +184,10 @@ export function Modal({
   }, [open, onClose]);
 
   if (!open) return null;
-  return (
+  // Portals keep fixed-position dialogs anchored to the viewport even when a
+  // page uses transform animations (which would otherwise become the
+  // containing block and push the dialog to the bottom of a long page).
+  return createPortal(
     <div
       className="modal-backdrop"
       onMouseDown={(e) => {
@@ -208,7 +212,8 @@ export function Modal({
         <div className="modal-body">{children}</div>
         {footer && <footer className="modal-foot">{footer}</footer>}
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

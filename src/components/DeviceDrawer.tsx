@@ -87,7 +87,6 @@ function DeviceDrawerInner({
   const [headersText, setHeadersText] = useState(
     typeof device.config.headers === 'string' ? device.config.headers : device.config.headers ? JSON.stringify(device.config.headers) : '',
   );
-  const [mode, setMode] = useState<'simulator' | 'bridge'>(device.config.mode === 'bridge' ? 'bridge' : 'simulator');
   const [serviceUuid, setServiceUuid] = useState(String(device.config.serviceUuid ?? plugin?.values.serviceUuid ?? ''));
   const [txUuid, setTxUuid] = useState(String(device.config.txUuid ?? plugin?.values.txUuid ?? ''));
   const [rxUuid, setRxUuid] = useState(String(device.config.rxUuid ?? plugin?.values.rxUuid ?? ''));
@@ -131,7 +130,7 @@ function DeviceDrawerInner({
       }
       config.baseUrl = baseUrl.trim();
     }
-    if (device.kind === 'drone') config.mode = mode;
+    if (device.kind === 'drone') config.mode = 'bridge';
     if (device.kind === 'uart') {
       config.serviceUuid = serviceUuid.trim();
       config.txUuid = txUuid.trim();
@@ -448,7 +447,7 @@ function DeviceDrawerInner({
                     <div className="drone-summary-text">
                       <span className="eyebrow">Chameleon · Ref. {DRONE_MODEL.ref}</span>
                       <h3>{device.name}</h3>
-                      <p>Quelle: {mode === 'bridge' ? TRANSPORT_LONG[transportFromConfig(device.config)] : 'Lokaler Flugsimulator'}</p>
+                      <p>Quelle: {TRANSPORT_LONG[transportFromConfig(device.config)]}</p>
                     </div>
                   </div>
                   <div className="metric-grid">
@@ -458,7 +457,7 @@ function DeviceDrawerInner({
                     </div>
                     <div className="metric-tile">
                       <span>Funk / Modus</span>
-                      <strong>{device.config.mode === 'bridge' ? 'Bridge' : 'Simulator'}</strong>
+                      <strong>Bridge</strong>
                     </div>
                     <div className="metric-tile">
                       <span>Reichweite</span>
@@ -470,7 +469,7 @@ function DeviceDrawerInner({
                     </div>
                   </div>
                   <InlineNote tone="warn">
-                    KERN sendet nicht direkt auf 2,4 GHz. Für echte Flüge brauchst du eine Bridge, die das KERN-Bridge-Protokoll per USB, Bluetooth LE oder WLAN spricht. Im Simulator funktioniert jede Funktion ohne Hardware.
+                    KERN sendet nicht direkt auf 2,4 GHz. Für Flüge brauchst du eine Bridge, die das KERN-Bridge-Protokoll per USB, Bluetooth LE oder WLAN spricht. Das Funkprotokoll der Chameleon 234407 ist nicht öffentlich dokumentiert; Details stehen in docs/FUNKPROTOKOLL.md.
                   </InlineNote>
                   <button type="button" className="btn primary btn-block btn-lg" onClick={() => onOpenFlight(device.id)} disabled={!pluginEnabled}>
                     <Play size={17} /> Flugstudio öffnen
@@ -657,16 +656,8 @@ function DeviceDrawerInner({
                   <div className="control-label-row">
                     <span>Steuerquelle</span>
                   </div>
-                  <div className="segmented">
-                    <button type="button" className={mode === 'simulator' ? 'is-active' : ''} onClick={() => setMode('simulator')}>
-                      Simulator
-                    </button>
-                    <button type="button" className={mode === 'bridge' ? 'is-active' : ''} onClick={() => setMode('bridge')}>
-                      USB-Bridge
-                    </button>
-                  </div>
                   <p className="field-hint">
-                    Simulator: lokale Physik ohne Hardware. USB-Bridge: Steuerbefehle gehen als JSON-Zeilen über die serielle Schnittstelle. Die Bridge wird im Flugstudio oder unter „Verbindungen“ gekoppelt.
+                    Bridge-Steuerung per USB, Bluetooth LE oder WLAN. Den Bridge-Weg und die Verbindung wählst du im Flugstudio; die WLAN-Bridge-Adresse speicherst du in den Einstellungen.
                   </p>
                 </div>
               )}

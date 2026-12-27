@@ -129,20 +129,20 @@ export function Sidebar({ page, open, onClose, onNavigate }: SidebarProps) {
         <button type="button" className="side-bridge" onClick={() => go('connections')}>
           <div className="side-bridge-top">
             <span className="side-bridge-label">
-              <StatusDot tone={bridgeConnected ? 'ok' : 'sim'} pulse={bridgeConnected} />
+              <StatusDot tone={bridgeConnected ? 'ok' : 'idle'} pulse={bridgeConnected} />
               Bridge
             </span>
-            <span className="side-bridge-state">{bridgeConnected ? `${TRANSPORT_LONG[transport]} · ${bridgeDetail}` : 'Simulator bereit'}</span>
+            <span className="side-bridge-state">{bridgeConnected ? `${TRANSPORT_LONG[transport]} · ${bridgeDetail}` : 'Bridge getrennt'}</span>
           </div>
           <p>
             {bridgeConnected
               ? `${bridgeDetail} verbunden · Protokoll & Monitor öffnen`
-              : 'Bridge per USB, Bluetooth LE oder WLAN koppeln oder im Simulator starten.'}
+              : 'Bridge per USB, Bluetooth LE oder WLAN koppeln.'}
           </p>
         </button>
 
         <div className="sidebar-foot">
-          <span>KERN v1.0</span>
+          <span>KERN v1.1</span>
           <span>Lokal · kein Cloud-Zwang</span>
         </div>
       </aside>

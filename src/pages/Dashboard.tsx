@@ -131,10 +131,10 @@ export function Dashboard({ onNavigate, onOpenDevice, onOpenFlight, onOpenAddDev
             </div>
           </div>
           <div className="float-chip chip-c">
-            <span className={`live-dot ${serial.status === 'connected' ? 'is-live' : ''}`} />
+            <span className={`live-dot ${bridgeConnected ? 'is-live' : ''}`} />
             <div>
               <small>Status</small>
-              <strong>{serial.status === 'connected' ? 'Bridge verbunden' : 'Simulator bereit'}</strong>
+              <strong>{bridgeConnected ? 'Bridge verbunden' : 'Bridge getrennt'}</strong>
             </div>
           </div>
         </div>
@@ -173,8 +173,8 @@ export function Dashboard({ onNavigate, onOpenDevice, onOpenFlight, onOpenAddDev
           <span className={`stat-icon ${bridgeConnected ? 'tone-ok' : 'tone-warn'}`}><Cable size={18} /></span>
           <div className="stat-main">
             <span className="stat-label">Bridge-Status</span>
-            <strong className="stat-text">{bridgeConnected ? 'Verbunden' : 'Simulator'}</strong>
-            <span className="stat-sub">{bridgeConnected ? `${TRANSPORT_LONG[droneTransport]} · ${bridgeDetail}` : 'USB, Bluetooth oder WLAN'}</span>
+            <strong className="stat-text">{bridgeConnected ? 'Verbunden' : 'Getrennt'}</strong>
+            <span className="stat-sub">{bridgeConnected ? `${TRANSPORT_LONG[droneTransport]} · ${bridgeDetail}` : 'Bridge-Adresse in den Einstellungen speichern'}</span>
           </div>
           <ArrowUpRight size={16} className="stat-arrow" />
         </button>
@@ -188,7 +188,7 @@ export function Dashboard({ onNavigate, onOpenDevice, onOpenFlight, onOpenAddDev
               <div className="eyebrow">Dein Gerät aus dem Foto</div>
               <h2>Chameleon Drohne</h2>
               <p>
-                Der leichte RGB-LED-Quadrocopter von Smyths Toys mit Höhenhaltung, Headless-Modus und drei Geschwindigkeitsstufen – hier im Cockpit mit Flugsimulator und Bridge-Anbindung.
+                Der leichte RGB-LED-Quadrocopter von Smyths Toys mit Höhenhaltung, Headless-Modus und drei Geschwindigkeitsstufen – hier im Cockpit mit Bridge-Anbindung per USB, Bluetooth LE oder WLAN.
               </p>
               <div className="spec-pills">
                 <span><Radio size={13} /> 2,4 GHz</span>
@@ -217,7 +217,7 @@ export function Dashboard({ onNavigate, onOpenDevice, onOpenFlight, onOpenAddDev
                   <span style={{ width: `${Math.max(0, Math.min(100, Number(drone.state.battery ?? 0)))}%` }} />
                 </div>
                 <div className="flagship-panel-meta">
-                  <span className="chip chip-xs">{drone.config.mode === 'bridge' ? TRANSPORT_LONG[droneTransport] : 'Simulator'}</span>
+                  <span className="chip chip-xs">{TRANSPORT_LONG[droneTransport]}</span>
                   <span className="mono">Ref. {DRONE_MODEL.ref}</span>
                 </div>
               </div>
@@ -229,7 +229,7 @@ export function Dashboard({ onNavigate, onOpenDevice, onOpenFlight, onOpenAddDev
             <div>
               <div className="eyebrow">Chameleon RC Drone</div>
               <h2>Drohne fehlt noch</h2>
-              <p>Füge das Plugin-Gerät „Chameleon Drohne“ hinzu, um das Flugstudio mit Simulator und Bridge (USB, Bluetooth, WLAN) zu nutzen.</p>
+              <p>Füge das Plugin-Gerät „Chameleon Drohne“ hinzu, um das Flugstudio mit Bridge (USB, Bluetooth LE, WLAN) zu nutzen.</p>
               <button type="button" className="btn primary" onClick={() => onOpenAddDevice({ pluginId: 'chameleon-drone', typeId: 'chameleon' })}>
                 <Plus size={16} /> Drohne hinzufügen
               </button>

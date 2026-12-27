@@ -165,6 +165,7 @@ export interface AppSettings {
   accent: Accent;
   reduceMotion: boolean;
   startPage: PageId;
+  bridgeUrl: string;
 }
 
 export interface AppState {

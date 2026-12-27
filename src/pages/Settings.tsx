@@ -1,17 +1,21 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  CheckCircle2,
   Database,
   Download,
   FileJson,
   Info,
   Palette,
   RotateCcw,
+  Save,
   ShieldCheck,
   Upload,
+  Wifi,
 } from 'lucide-react';
 import type { Accent } from '../types';
 import { useStore } from '../lib/store';
+import { DEFAULT_WS_URL, normalizeBridgeUrl } from '../lib/bridgeProtocol';
 import { runtimeLabel } from '../lib/platform';
 import { downloadText, prettyJson } from '../lib/utils';
 import { ConfirmDialog, Field, InlineNote, PageHeader, Switch } from '../components/ui';
@@ -34,10 +38,41 @@ const PAGE_LABELS: { value: string; label: string }[] = [
 ];
 
 export function Settings() {
-  const { state, updateSettings, exportState, importState, resetDemo, addEvent, notify } = useStore();
+  const { state, updateSettings, updateDeviceInfo, exportState, importState, resetDemo, addEvent, notify } = useStore();
   const [confirmReset, setConfirmReset] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const settings = state.settings;
+  const [bridgeDraft, setBridgeDraft] = useState(settings.bridgeUrl);
+  const [bridgeError, setBridgeError] = useState<string | null>(null);
+  const [bridgeSaved, setBridgeSaved] = useState(false);
+
+  useEffect(() => {
+    setBridgeDraft(settings.bridgeUrl);
+  }, [settings.bridgeUrl]);
+
+  const saveBridgeUrl = (raw: string = bridgeDraft) => {
+    setBridgeSaved(false);
+    if (!raw.trim()) {
+      setBridgeError('Bitte eine Bridge-Adresse eingeben, zum Beispiel ws://192.168.4.1:81.');
+      return;
+    }
+    let normalized: string;
+    try {
+      normalized = normalizeBridgeUrl(raw);
+    } catch (error) {
+      setBridgeError(error instanceof Error ? error.message : 'Ungültige Bridge-Adresse.');
+      return;
+    }
+    updateSettings({ bridgeUrl: normalized });
+    for (const drone of state.devices.filter((d) => d.kind === 'drone')) {
+      updateDeviceInfo(drone.id, { name: drone.name, room: drone.room, config: { mode: 'bridge', wsUrl: normalized } });
+    }
+    setBridgeDraft(normalized);
+    setBridgeError(null);
+    setBridgeSaved(true);
+    addEvent('bridge', 'info', 'Bridge-Adresse gespeichert', normalized);
+    notify('Bridge-Adresse gespeichert.', 'success');
+  };
 
   const storageSize = useMemo(() => {
     try {
@@ -77,7 +112,7 @@ export function Settings() {
       <PageHeader
         eyebrow="Konfiguration"
         title="Einstellungen"
-        description="Darstellung, Einheiten und Datenverwaltung. Alle Änderungen wirken sofort und bleiben lokal in deinem Browser."
+        description="Darstellung, Bridge-Adresse, Einheiten und Datenverwaltung. Alle Änderungen bleiben lokal auf diesem Gerät."
       />
 
       <div className="settings-layout">
@@ -161,6 +196,49 @@ export function Settings() {
               Die Scharfschaltung der Drohne ist ein zusätzlicher Schutz und wird separat in den Einstellungen des Drohnen-Plugins verwaltet.
             </InlineNote>
           </section>
+
+          <section className="panel settings-card" id="bridge-settings">
+            <header className="settings-head">
+              <span className="settings-icon tone-cyan"><Wifi size={19} /></span>
+              <div>
+                <h2>Drohne & Bridge</h2>
+                <p>Bridge-Adresse für die WLAN-Verbindung und das automatische Wiederverbinden.</p>
+              </div>
+            </header>
+            <Field label="Bridge-Adresse (WebSocket)" hint="Beispiel: ws://192.168.4.1:81 oder ws://192.168.1.50:81. Die Adresse wird lokal gespeichert und im Flugstudio sowie unter Verbindungen verwendet.">
+              <div className="bridge-url-settings">
+                <input
+                  className="input mono"
+                  value={bridgeDraft}
+                  onChange={(e) => {
+                    setBridgeDraft(e.target.value);
+                    setBridgeSaved(false);
+                    setBridgeError(null);
+                  }}
+                  placeholder={DEFAULT_WS_URL}
+                  spellCheck={false}
+                  inputMode="url"
+                  aria-label="Bridge-Adresse"
+                  aria-invalid={bridgeError ? true : undefined}
+                />
+                <button type="button" className="btn primary" onClick={() => saveBridgeUrl()}>
+                  <Save size={15} /> Speichern
+                </button>
+                <button type="button" className="btn" onClick={() => saveBridgeUrl(DEFAULT_WS_URL)}>
+                  Standard
+                </button>
+              </div>
+            </Field>
+            {bridgeError && <p className="form-error" role="alert">{bridgeError}</p>}
+            {bridgeSaved && (
+              <p className="bridge-saved-note" role="status">
+                <CheckCircle2 size={14} /> Gespeichert: <span className="mono">{settings.bridgeUrl}</span>
+              </p>
+            )}
+            <InlineNote>
+              Bei einem Verbindungsabbruch entschärft die App die Drohne sofort, warnt deutlich und versucht automatisch, die letzte Bridge-Verbindung wiederherzustellen. Nach dem Wiederverbinden bleibt die Drohne entschärft und muss neu scharfgeschaltet werden.
+            </InlineNote>
+          </section>
         </div>
 
         <div className="settings-col">
@@ -222,7 +300,7 @@ export function Settings() {
               <span className="settings-icon tone-violet"><Info size={19} /></span>
               <div>
                 <h2>Über KERN</h2>
-                <p>Version 1.0.0 · Lokales Control Deck</p>
+                <p>Version 1.1.0 · Lokales Control Deck</p>
               </div>
             </header>
             <p className="about-text">
@@ -235,11 +313,11 @@ export function Settings() {
             </div>
             <pre className="code-block about-snippet">{prettyJson({
               app: 'KERN Control Deck',
-              version: '1.0.0',
+              version: '1.1.0',
               runtime: runtimeLabel(),
               storage: 'localStorage',
               platforms: ['browser', 'android-apk', 'windows-desktop'],
-              transport: ['simulator', 'usb-serial', 'ble-uart', 'wlan-websocket', 'http'],
+              transport: ['usb-serial', 'ble-uart', 'wlan-websocket', 'http'],
             })}</pre>
           </section>
         </div>

@@ -117,7 +117,7 @@ export default function App() {
   const commands = useMemo<CommandItem[]>(() => {
     const nav: CommandItem[] = [
       { id: 'nav-dashboard', label: 'Übersicht', group: 'Navigation', icon: <LayoutDashboard size={17} />, hint: 'Dashboard & Status', run: () => navigate('dashboard'), keywords: 'home dashboard start' },
-      { id: 'nav-flight', label: 'Flugstudio', group: 'Navigation', icon: <Rocket size={17} />, hint: 'Chameleon-Drohne steuern', run: () => navigate('flight'), keywords: 'drohne drone fliegen simulator bridge' },
+      { id: 'nav-flight', label: 'Flugstudio', group: 'Navigation', icon: <Rocket size={17} />, hint: 'Chameleon-Drohne steuern', run: () => navigate('flight'), keywords: 'drohne drone fliegen bridge funk' },
       { id: 'nav-devices', label: 'Geräte', group: 'Navigation', icon: <Layers size={17} />, hint: 'Alle Geräte verwalten', run: () => navigate('devices'), keywords: 'devices' },
       { id: 'nav-automations', label: 'Automationen', group: 'Navigation', icon: <Workflow size={17} />, hint: 'Regeln & Abläufe', run: () => navigate('automations'), keywords: 'regeln szenen' },
       { id: 'nav-plugins', label: 'Plugins', group: 'Navigation', icon: <Blocks size={17} />, hint: 'Erweiterungen verwalten', run: () => navigate('plugins'), keywords: 'erweiterungen import' },

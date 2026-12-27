@@ -1,24 +1,26 @@
 # KERN Control Deck
 
-Lokale Steuerzentrale für Geräte, Automationen und die Chameleon-Drohne (Smyths Toys, Ref. 234407). Läuft im Browser, als portable Windows-App und als Android-App.
+Lokale Steuerzentrale für die Chameleon-Drohne (Smyths Toys, Ref. 234407) auf Android, Windows und im Browser. Die App ist für die Bridge-Steuerung per USB, Bluetooth LE oder WLAN vorbereitet und bietet Sprachsteuerung, LED- und Disco-Modi, Not-Aus sowie einen Flugschreiber („Schwarzer Kasten“).
 
-Die App enthält ein Flugstudio mit Simulator, LED-Modi, Headless-Modus und Disco-Modus, Sprachsteuerung sowie eine Bridge für USB, Bluetooth LE und WLAN. Über die Bridge werden Steuerbefehle als JSON übertragen.
+## Stand der Funksteuerung
+
+Die echte Chameleon 234407 wird **noch nicht über Funk gesteuert**. Ihr 2,4-GHz-Funkprotokoll ist nicht öffentlich dokumentiert und wurde nicht gemessen. App, Transporte und Bridge-Firmware sind vorbereitet; die Firmware sendet aber nur ein ausdrücklich erfundenes Kandidatenformat und fliegt die Drohne nicht. Für echte Funksteuerung muss das Protokoll zuerst analysiert und in `firmware/kern_bridge/candidate_link.cpp` eingetragen werden. Anleitung und Quellen: [docs/FUNKPROTOKOLL.md](docs/FUNKPROTOKOLL.md). Die Firmware ist nicht auf Hardware getestet.
+
+## Sicherheit bei Verbindungsabbruch
+
+- **Bridge-Firmware:** Nach spätestens 500 ms ohne Heartbeat sowie sofort bei WLAN- oder Bluetooth-Abbruch entschärft sie (`armed=false`), setzt Gas auf −1 und alle Achsen auf 0, löscht laufende Manöver und sendet weiter neutrale Pakete.
+- **App:** Bei einem unerwarteten Abbruch entschärft sie die Drohne sofort, zeigt eine rote Warnung und verbindet automatisch mit wachsendem Abstand neu. Nach dem Wiederverbinden bleibt die Drohne entschärft und muss neu scharfgeschaltet werden. Manuelles Trennen beendet das Wiederverbinden.
+- **Bridge-Adresse:** Unter **Einstellungen → Drohne & Bridge** speichern (zum Beispiel `ws://192.168.4.1:81`). Die Adresse wird im Flugstudio, unter „Verbindungen“ und für das Wiederverbinden verwendet.
 
 ## Download
 
-Die fertigen Pakete liegen unter [Releases](https://github.com/chaotiKKK/KERN-Control-Deck/releases):
+Fertige Pakete liegen unter [Releases](https://github.com/chaotiKKK/KERN-Control-Deck/releases):
 
-- **Windows:** `KERN-Control-Deck-1.0.0-Windows.exe` (64 Bit, portabel, nicht signiert)
-- **Android:** `KERN-Control-Deck-1.0.0-debug.apk` (debug-signiert, Installation nur nach Freigabe unbekannter Apps)
+- **Android (Release 1.1.0):** `KERN-Control-Deck-1.1.0-release.apk` – signiert, versionCode 3. Eine ältere Debug-Installation muss vorher deinstalliert werden.
+- **Windows (Release 1.1.0):** `KERN-Control-Deck-1.1.0-Windows.exe` – portable 64-Bit-App, nicht signiert.
+- **Browser:** mit `npm run dev` lokal starten.
 
-Die SHA-256-Prüfsummen stehen in der jeweiligen Release-Beschreibung und in `SHA256SUMS.txt`.
-
-## Grenzen
-
-- Die echte Chameleon-Drohne wird noch nicht über Funk gesteuert. Das Funkprotokoll der 234407 ist nicht bekannt und muss erst analysiert werden. Details stehen in [docs/FUNKPROTOKOLL.md](docs/FUNKPROTOKOLL.md).
-- Die Firmware in `firmware/kern_bridge/` ist ein Gerüst, nicht auf Hardware getestet und fliegt die Drohne nicht ohne angepasstes Funkprotokoll.
-- Die Spracherkennung unter Android wurde nicht auf einem Gerät getestet.
-- Unter Windows gibt es keine Mikrofon-Spracherkennung. Dort funktionieren Textbefehle und Schnellbefehle; im Chromium-Browser steht die Web-Spracherkennung bereit.
+Die SHA-256-Prüfsummen stehen in der Release-Beschreibung und in `SHA256SUMS.txt`.
 
 ## Entwicklung
 
@@ -26,25 +28,28 @@ Voraussetzungen: Node.js 22 oder neuer (getestet mit Node 24). Für Android zus�
 
 ```bash
 npm install
-npm run dev          # Browser-Vorschau auf http://127.0.0.1:5173
+npm run dev             # Browser-Vorschau auf http://127.0.0.1:5173
 npm run typecheck
-npm run build        # Web-Build nach dist/
-npm run desktop      # Electron-App starten
-npm run dist:win     # Windows-EXE nach release/windows/
-npm run android:sync # Web-Build nach android/ kopieren
-npm run android:apk  # Debug-APK bauen (Android SDK nötig)
+npm run build           # Web-Build nach dist/
+npm run desktop         # Electron-App starten
+npm run dist:win        # Windows-EXE nach release/windows/
+npm run android:sync    # Web-Build nach android/ kopieren
+npm run android:apk     # Debug-APK bauen
+npm run android:release # Signierte Release-APK bauen (benötigt android/keystore.properties und android/keystore/)
 ```
 
-Die APK liegt danach unter `android/app/build/outputs/apk/debug/app-debug.apk`.
+Keystore, Passwörter und `release/` sind von Git ausgeschlossen und dürfen nicht ins Repository.
 
 ## Aufbau
 
 | Pfad | Inhalt |
 | --- | --- |
-| `src/` | React-App mit Flugstudio, Sprachsteuerung, Bridge und Einstellungen |
+| `src/` | React-App mit Flugstudio, Sprachsteuerung, Bridge, Einstellungen und Flugschreiber |
 | `electron/` | Windows-Hülle |
 | `android/` | Capacitor-Projekt für Android |
-| `firmware/kern_bridge/` | Bridge-Gerüst für ESP32 + nRF24L01 |
-| `docs/` | Funkprotokoll und Bridge-Abbildung |
+| `firmware/kern_bridge/` | Bridge-Firmware für ESP32 + nRF24L01 (Kandidatenformat, Heartbeat-Failsafe) |
+| `docs/` | Funkprotokoll-Recherche, Analyseanleitung, Bridge-Abbildung |
+
+## Lizenz
 
 Für dieses Repository ist noch keine Lizenz festgelegt.

@@ -89,7 +89,7 @@ KERN spricht auf allen drei Transporten dasselbe Protokoll: ein JSON-Objekt pro 
 
 Weitere Regeln aus dem KERN-Code:
 
-- Telemetrie-Befehle von der Bridge werden nur übernommen, wenn sie von genau dem aktiven Transport kommen und KERN im Bridge-Modus ist.
+- Telemetrie-Befehle von der Bridge werden nur übernommen, wenn sie von genau dem aktiven Transport kommen.
 - Unbekannte Felder und Zeilen ohne `"t":"tel"` werden ignoriert, aber im Monitor angezeigt.
 - WLAN-Bridge: WebSocket, Standard `ws://192.168.4.1:81`, gleiche NDJSON-Zeilen. Die App hängt an jede Nachricht `\n` an.
 - Bluetooth LE: Nordic UART Service (`6e400001-…`, App schreibt auf `6e400002-…`, Bridge benachrichtigt auf `6e400003-…`). Android-APK nutzt natives BLE, Browser Web Bluetooth. KERN puffert BLE-Empfangsdaten bis zum Zeilenende. Die Bridge muss ihre Ausgaben in kleinen Stücken senden (Standard-MTU, z. B. 20 Byte) und eingehende Schreibvorgänge bis `\n` zusammensetzen, weil eine `ctl`-Zeile ca. 120 Byte lang ist.
@@ -97,16 +97,16 @@ Weitere Regeln aus dem KERN-Code:
 
 **Disco-Modus:** Im Flugstudio gibt es einen Disco-Knopf und die Sprachbefehle „Disco an“ / „Disco aus“. Er braucht eine scharfe Drohne (im Sprachmodus wird sie automatisch scharfgeschaltet). KERN schaltet die LEDs nicht direkt, sondern wechselt `led` im 20-Hz-`ctl` zwischen den farbigen Modi 0–3. Die Bridge übersetzt diese Werte wie jeden anderen `led`-Wert. Die Referenz-Firmware übernimmt den wechselnden Wert bereits in Byte 7 des Kandidatenformats; sie braucht dafür keine eigene Disco-Logik. Während Disco aktiv ist, speichert KERN den vorherigen LED-Modus und stellt ihn beim Ausschalten, Entschärfen oder Verlassen des Flugstudios wieder her.
 
-### 4.1.1 Sprachsteuerung: Befehl → Simulator → JSON
+### 4.1.1 Sprachsteuerung: Befehl → KERN-Logik → JSON
 
 Im Flugstudio gibt es einen Sprachmodus (Mikrofon on/off) mit Schnellbefehlen und Textfeld als Fallback. „Sprachmodus an“ schaltet die Drohne automatisch scharf und startet das Zuhören; „Sprachmodus aus“ entschärft nicht. Die Erkennung läuft im Browser über die Web Speech API (Chrome/Edge) und in der Android-App über ein natives Spracherkennungs-Plugin. Im Windows-Build und in Browsern ohne Spracherkennung bleiben Schnellbefehle und Textfeld.
 
-| Sprachbefehl (Beispiele) | Simulator / KERN-Logik | JSON an die Bridge |
+| Sprachbefehl (Beispiele) | KERN-Logik | JSON an die Bridge |
 | --- | --- | --- |
 | „Scharfschalten“, „Entschärfen“ | `safetyArm` beachten; Entschärfen = Motoren aus | `arm` mit `armed: true/false` |
-| „Abheben“ | Scharfschalten falls nötig, Steigflug auf 1,4 m | `{"t":"btn","id":"takeoff"}` |
-| „Landen“ | Sinkflug bis 0 m | `{"t":"btn","id":"land"}` |
-| „Ein bisschen höher“ / „viel höher“ | Zielhöhe +0,4 m bzw. +0,9 m, Drohne fliegt sanft dorthin (min. 0,25 m, max. `maxAltitude`) | `{"t":"btn","id":"climb","amount":0.4}` bzw. `0.9` |
+| „Abheben“ | Scharfschalten falls nötig, Startbefehl an die Bridge | `{"t":"btn","id":"takeoff"}` |
+| „Landen“ | Landebefehl an die Bridge | `{"t":"btn","id":"land"}` |
+| „Ein bisschen höher“ / „viel höher“ | Steigbefehl +0,4 m bzw. +0,9 m (max. `maxAltitude`) | `{"t":"btn","id":"climb","amount":0.4}` bzw. `0.9` |
 | „Ein bisschen tiefer“ / „viel tiefer“ | Zielhöhe −0,4 m bzw. −0,9 m | `{"t":"btn","id":"descend","amount":0.4}` bzw. `0.9` |
 | „Salto“, „Doppelsalto“, „dreifaches Doppelsalto“ | 1, 2 oder 3 Rollen um 360° (je 0,7 s) | `flip`, `doubleflip` oder `tripleflip` |
 | „Pirouette“, „Pirouette links“ | 360° um die Hochachse in 0,9 s | `{"t":"btn","id":"pirouette","direction":1}` bzw. `-1` |
@@ -116,9 +116,9 @@ Im Flugstudio gibt es einen Sprachmodus (Mikrofon on/off) mit Schnellbefehlen un
 | „Zurück“ | Rückkehr zum Startpunkt | `{"t":"btn","id":"return"}` |
 | „Stopp“, „Not-Aus“ | Sofort entschärfen, Motoren aus | `emergency` (Bridge neutral + `armed=false`) |
 
-Mehrere Befehle in einer Äußerung („Doppelsalto und dann Pirouette“) werden nacheinander ausgeführt; simulierte Manöver (Saltos 0,7 s pro Umdrehung, Pirouette 0,9 s) sind vorher fertig. Unbekannte Sätze werden nicht ausgeführt, sondern als Hinweis angezeigt.
+Mehrere Befehle in einer Äußerung („Doppelsalto und dann Pirouette“) werden nacheinander ausgeführt; KERN wartet dabei die Zeitfenster der Manöver ab (Saltos 0,7 s pro Umdrehung, Pirouette 0,9 s). Unbekannte Sätze werden nicht ausgeführt, sondern als Hinweis angezeigt.
 
-**Grenzen:** Smyths belegt für die 234407 nur den einfachen 360°-Flip und die Höhenhaltung. Doppel-/Dreifachsalto, Pirouette und Höhenkommandos sind Erweiterungen von KERN. Ob die Drohne sie im Funkprotokoll kennt, ist offen. Der Simulator bildet alle Befehle vollständig nach. Die Referenz-Firmware bildet Doppel-/Dreifachsalto als Flip-Kette (ein Flip-Bit pro Rahmen, ca. 650 ms Abstand), die Pirouette als Yaw-Vorgabe ±0,85 für ca. 0,8 s und Steigen/Sinken als Gasimpuls (Dauer nach `amount`, 250–1500 ms) ab. Diese Abbildung ist **nicht auf Hardware getestet** und muss nach der Protokollanalyse geprüft werden.
+**Grenzen:** Smyths belegt für die 234407 nur den einfachen 360°-Flip und die Höhenhaltung. Doppel-/Dreifachsalto, Pirouette und Höhenkommandos sind Erweiterungen von KERN. Ob die Drohne sie im Funkprotokoll kennt, ist offen. Die Referenz-Firmware bildet Doppel-/Dreifachsalto als Flip-Kette (ein Flip-Bit pro Rahmen, ca. 650 ms Abstand), die Pirouette als Yaw-Vorgabe ±0,85 für ca. 0,8 s und Steigen/Sinken als Gasimpuls (Dauer nach `amount`, 250–1500 ms) ab. Diese Abbildung ist **nicht auf Hardware getestet** und muss nach der Protokollanalyse geprüft werden.
 
 ### 4.2 Vorgeschlagene Funkschicht (Vermutung + Entwurf)
 
@@ -148,6 +148,8 @@ Vorgeschlagene Zuordnung für den Funkadapter, sobald das echte Protokoll bekann
 | `btn.emergency` | Gas −1 + `armed=false`, Aktionsbits 0 | Sofort, ohne Verzögerung |
 
 **Heartbeat und Failsafe:** KERN sendet im Bridge-Modus laufend `ctl` (20 Hz). Die Bridge darf nach **500 ms ohne gültigen `ctl`/`arm`/`btn`/`ping`** keine Steuerwerte mehr übernehmen und muss neutral senden (Gas −1 / Minimum, Achsen mittig, alle Flags 0). Sie soll weiter neutral senden, solange sie Strom hat. Wenn das Zielprotokoll einen Bind-Keepalive braucht, muss dieser ebenfalls weiterlaufen.
+
+**App-Seite bei Abbruch (belegt, im Code):** Erkennt die App einen unerwarteten Abbruch der aktiven Bridge-Verbindung, entschärft sie sofort lokal (`armed=false`, Gas −1, Manöver aus), zeigt eine rote Warnung mit Wiederherstellungsstatus und verbindet automatisch mit Backoff neu (1,5 s, 3 s, 5 s, 8 s, 12 s, danach alle 15 s). Nach dem Wiederverbinden bleibt die Drohne entschärft und muss erneut scharfgeschaltet werden. Manuelles Trennen beendet das automatische Wiederverbinden. Die Referenz-Firmware geht bei WLAN- und Bluetooth-Abbruch sofort in Failsafe; bei USB-Abbruch greift der Heartbeat-Timeout nach 500 ms.
 
 **Sicherheitsregeln für die Bridge:**
 

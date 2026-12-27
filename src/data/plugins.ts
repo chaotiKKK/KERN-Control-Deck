@@ -25,16 +25,16 @@ export const BUILTIN_PLUGINS: PluginManifest[] = [
   {
     id: 'chameleon-drone',
     name: 'Chameleon RC Drone',
-    tagline: 'Flugstudio, Simulator & Bridge',
+    tagline: 'Flugstudio & Bridge',
     description:
-      'Steuert die Chameleon RC Drohne (Smyths Toys Ref. 234407) mit virtuellem Cockpit. Im Simulator fliegst du ohne Hardware – auf Wunsch per Sprachsteuerung („ein bisschen höher“, „Doppelsalto“, „Pirouette“, „Disco an“). Für echte Flüge verbindet sich das Plugin per USB-Serial, Bluetooth LE UART oder WLAN-WebSocket mit einer Bridge.',
+      'Flugstudio für die Chameleon RC Drohne (Smyths Toys Ref. 234407) mit Bridge-Anbindung per USB-Serial, Bluetooth LE UART oder WLAN-WebSocket – vorbereitet für den echten Funkbetrieb, sobald das Protokoll der Drohne eingetragen ist. Enthält Sprachsteuerung („ein bisschen höher“, „Doppelsalto“, „Pirouette“, „Disco an“), sichere Scharfschaltung sowie automatische Entschärfung und Wiederverbindung nach einem Verbindungsabbruch.',
     version: '1.4.0',
     author: 'KERN Labs',
     category: 'Drohne',
     color: '#c9f43d',
     icon: 'drone',
     builtin: true,
-    highlights: ['Sprachsteuerung', 'Disco-Modus', '2,4-GHz-Bridge', 'Flugsimulator', 'RGB-LED-Modi', 'Sicherheits-Scharfschaltung'],
+    highlights: ['Sprachsteuerung', 'Disco-Modus', 'Bridge-Steuerung', 'Not-Aus', 'RGB-LED-Modi', 'Sicherheits-Scharfschaltung', 'Auto-Reconnect'],
     note: 'Der Browser kann das 2,4-GHz-Funksignal nicht direkt senden. Die Bridge (z. B. ESP32/Arduino + nRF24L01) übersetzt das JSON-Zeilenprotokoll in Funkpakete.',
     settings: [
       {
@@ -57,7 +57,7 @@ export const BUILTIN_PLUGINS: PluginManifest[] = [
       },
       {
         key: 'maxAltitude',
-        label: 'Simulierte Maximalhöhe',
+        label: 'Maximale Zielhöhe',
         type: 'slider',
         min: 5,
         max: 30,
@@ -82,16 +82,6 @@ export const BUILTIN_PLUGINS: PluginManifest[] = [
         type: 'toggle',
         help: 'Steuerung ist erst nach bewusstem Scharfschalten aktiv.',
       },
-      {
-        key: 'simDrain',
-        label: 'Akkuverbrauch im Simulator',
-        type: 'select',
-        options: [
-          { label: 'Sparsam (halbe Geschwindigkeit)', value: 0.5 },
-          { label: 'Realistisch (6 min Flugzeit)', value: 1 },
-          { label: 'Schnell (Test)', value: 3 },
-        ],
-      },
     ],
     defaultSettings: {
       deadzone: 0.08,
@@ -99,18 +89,17 @@ export const BUILTIN_PLUGINS: PluginManifest[] = [
       maxAltitude: 15,
       baud: 115200,
       safetyArm: true,
-      simDrain: 1,
     },
     templates: [
       {
         typeId: 'chameleon',
         name: 'Chameleon Drohne',
-        description: 'Vollständiges Flugstudio mit Simulator und Bridge (USB, Bluetooth LE, WLAN).',
+        description: 'Flugstudio mit Bridge (USB, Bluetooth LE, WLAN), Sprachsteuerung und Sicherheits-Entschärfung.',
         kind: 'drone',
         icon: 'drone',
         defaultState: { battery: 100, ledMode: 0 },
-        defaultConfig: { mode: 'simulator' },
-        note: 'Simulator benötigt keine Hardware.',
+        defaultConfig: { mode: 'bridge', transport: 'ws' },
+        note: 'WLAN-Bridge-Adresse in den Einstellungen speichern. Die Bridge muss das KERN-Bridge-Protokoll sprechen.',
       },
     ],
   },

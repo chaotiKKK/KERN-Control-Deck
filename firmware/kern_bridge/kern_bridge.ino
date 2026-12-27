@@ -34,6 +34,7 @@ static uint32_t lastValidRxMs = 0;
 static uint32_t lastTxMs = 0;
 static bool linkWasActive = false;
 static bool failsafeActive = false;
+static bool failsafeNotePending = false;
 static uint32_t failsafeEvents = 0;
 static uint32_t lastTelMs = 0;
 
@@ -106,6 +107,22 @@ static void goNeutral() {
   control.roll = 0.0f;
   resetCommandFlags();
   resetManeuverState();
+}
+
+// Sofortiger Failsafe: entschaerft, stoppt alle Manoever und sendet ab dem naechsten
+// Funkrahmen neutrale Pakete. Wird bei Heartbeat-Timeout und bei Transport-Abbruch aufgerufen.
+static void enterFailsafe(const char *reason) {
+  if (!linkWasActive) return;
+  if (failsafeActive) {
+    goNeutral();
+    return;
+  }
+  failsafeActive = true;
+  failsafeNotePending = true;
+  failsafeEvents++;
+  goNeutral();
+  Serial.print("FAILSAFE: ");
+  Serial.println(reason);
 }
 
 static float clampedFloat(JsonVariantConst v, float fallback) {
@@ -229,7 +246,9 @@ class KernBleServerCallbacks : public BLEServerCallbacks {
   void onDisconnect(BLEServer *server) override {
     bleConnected = false;
     bleRxBuffer = "";
-    // Nach Disconnect weiter neutral senden; Heartbeat-Timeout greift zusaetzlich.
+    // Sofort entschaerfen; der Heartbeat-Timeout bleibt als zweite Absicherung aktiv.
+    enterFailsafe("Bluetooth-Verbindung getrennt");
+    // Nach Disconnect weiter neutral senden und wieder werben.
     server->getAdvertising()->start();
   }
 };
@@ -260,6 +279,9 @@ static void onWsEvent(uint8_t num, WStype_t type, uint8_t *payload, size_t lengt
     line.reserve(length + 1);
     for (size_t i = 0; i < length; i++) line += (char)payload[i];
     handleLine(line);
+  } else if (type == WStype_DISCONNECTED) {
+    // Sofort entschaerfen; der Heartbeat-Timeout bleibt als zweite Absicherung aktiv.
+    enterFailsafe("WLAN-Verbindung getrennt");
   }
 }
 
@@ -349,19 +371,21 @@ void loop() {
   // Heartbeat / Failsafe
   if (linkWasActive) {
     const bool stale = (now - lastValidRxMs) > KERN_HEARTBEAT_TIMEOUT_MS;
-    if (stale && !failsafeActive) {
-      failsafeActive = true;
-      failsafeEvents++;
-      goNeutral();
-      Serial.println("FAILSAFE: Heartbeat ausgeblieben – neutrale Pakete.");
-      String note = "{\"t\":\"log\",\"msg\":\"failsafe\",\"events\":";
-      note += String(failsafeEvents);
-      note += "}";
-      sendLine(note);
-    } else if (!stale && failsafeActive) {
+    if (stale) {
+      enterFailsafe("Heartbeat ausgeblieben");
+    } else if (failsafeActive) {
       failsafeActive = false;
       Serial.println("Heartbeat wieder da.");
     }
+  }
+
+  // Failsafe-Meldung ausserhalb der Transport-Callbacks senden (keine Reentranz).
+  if (failsafeNotePending) {
+    failsafeNotePending = false;
+    String note = "{\"t\":\"log\",\"msg\":\"failsafe\",\"events\":";
+    note += String(failsafeEvents);
+    note += "}";
+    sendLine(note);
   }
 
   // 20 Hz Funkrahmen. Im Failsafe werden weiter neutrale Pakete gesendet.
