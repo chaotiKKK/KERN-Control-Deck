@@ -15,8 +15,8 @@
     "desktop": "electron .",
     "dist:win": "npm run build && electron-builder --win portable --x64",
     "android:sync": "npm run build && cap sync android",
-    "android:apk": "cd android && gradlew assembleDebug",
-    "android:release": "npm run android:sync && cd android && gradlew assembleRelease"
+    "android:apk": "cd android && .\\gradlew.bat assembleDebug",
+    "android:release": "npm run android:sync && cd android && .\\gradlew.bat assembleRelease"
   },
   "dependencies": {
     "@capacitor-community/bluetooth-le": "^9.0.0",
