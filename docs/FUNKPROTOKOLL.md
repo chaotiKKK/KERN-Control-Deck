@@ -8,7 +8,7 @@ Stand: 27.12.2026. Dieses Dokument trennt **Quellenangaben** von **Vermutungen**
 - KERN sendet JSON-Zeilen an eine Bridge. Die Bridge muss diese Zeilen in Funkpakete der Drohne übersetzen.
 - Welche Funkpakete die 234407 erwartet, ist unbekannt. Bei der Recherche wurde keine öffentliche Quelle dafür gefunden.
 - Die Bridge-Transporte USB-Seriell, Bluetooth LE UART und WLAN-WebSocket sind in KERN fertig. Die Funkübersetzung ist ein Gerüst, das nach einer Protokollanalyse angepasst werden muss.
-- Die mitgelieferte Referenz-Firmware (`firmware/kern_bridge/`) ist **nicht auf Hardware getestet** und spricht ein ausdrücklich erfundenes Kandidatenformat. Sie fliegt die 234407 nicht, solange das echte Protokoll nicht eingetragen ist.
+- Die mitgelieferte Referenz-Firmware (`firmware/kern_bridge/`) ist **nicht auf Hardware getestet** und spricht ein ausdrücklich erfundenes Kandidatenformat. Eine Steuerung der 234407 ist damit nicht nachgewiesen. Unerwartete Reaktionen sind nicht ausgeschlossen.
 
 ## 2. Quellenangaben und Grenzen
 
@@ -89,7 +89,7 @@ KERN spricht auf allen drei Transporten dasselbe Protokoll: ein JSON-Objekt pro 
 | `ctl` | `{"t":"ctl","thr":0.42,"yaw":0.0,"pitch":-0.1,"roll":0.1,"spd":2,"headless":false,"led":3,"armed":true,"seq":1234}` | 20-Hz-Steuerrahmen. `thr` **−1..1** (vorgesehene Knüppelstellung: +1 steigen, 0 neutral, −1 sinken; die tatsächliche Reaktion der Drohne ist unbekannt), `yaw`/`pitch`/`roll` −1..1 (expotentiell geformt), `spd` 1..3, `headless` bool, `led` 0..7 (optional), `seq` Zähler. | Gaskanal auf den Zielbereich abbilden: `round((thr+1)/2×1000)` bzw. `round((thr+1)/2×255)`. Die Bedeutung von Mittelstellung und Minimalwert hängt vom tatsächlichen Protokoll und der Drohne ab und ist hier unbekannt. Achsen `round(achse×±range)` und in die Bitbreite packen (z. B. 10 oder 16 Bit). `spd` auf 2 Bit, `headless` auf 1 Bit, `led` auf 3 Bit. Totzone und Trimmung des Zielprotokolls berücksichtigen. `seq` nur für Diagnose/Logging, nicht zwingend im Funkpaket. |
 | `btn` | `{"t":"btn","id":"takeoff"}` | Einmalbefehl: `takeoff`, `land`, `return`, `flip`, `doubleflip`, `tripleflip`, `pirouette` (optional `direction`: 1 = rechts, −1 = links), `climb`/`descend` (optional `amount`: Meter, 0,1…2,5), `led`, `headless`, `emergency`. | In Flag-Bits oder Sonderpakete übersetzen. `flip` beispielsweise als 1 Bit für 1–2 Pakete; `doubleflip`/`tripleflip` = 2 bzw. 3 Flip-Bits nacheinander. `pirouette` = Gier-Impuls (z. B. ±0,85 für ca. 0,8 s). `climb`/`descend` = Gasimpuls, Dauer nach `amount` (Richtwert, keine Höhenrückmeldung). `led` zyklisch (Bridge zählt Modus mit) oder eigenes LED-Feld. `takeoff`/`land`/`return` nur nach Klärung des Zielprotokolls abbilden; eine Gasrampe oder neutrale Werte sind kein nachgewiesener Ersatz. `headless` als Modus-Bit. `emergency` = sofort Gas −1 + `armed=false`. |
 | `ping` | `{"t":"ping","ts":173...}` | Verbindungstest. | Keine Funkauswirkung. Antwort `{"t":"pong","ts":...}` an die App. |
-| `tel` (Bridge → KERN) | `{"t":"tel","battery":87,"altitude":1.4,"rssi":-62}` | Telemetrie (alle Felder optional). | Nur füllbar, wenn die Drohne tatsächlich telemetriert oder die Bridge z. B. den RSSI des Funkmoduls misst. Batterie und Höhe der Drohne sind ohne Rückkanal unbekannt. |
+| `tel` (Bridge → KERN) | `{"t":"tel","battery":87,"altitude":1.4,"rssi":-62}` | Telemetrie (alle Felder optional). | Beispielwerte, keine Messung. Ob die Drohne Daten zurücksendet und welche Werte die Bridge messen kann, ist unbekannt. |
 
 Weitere Regeln aus dem KERN-Code:
 
@@ -151,7 +151,7 @@ Die folgende Zuordnung ist ein **unverifiziertes Beispiel**, keine Anleitung zum
 | `btn.takeoff`/`land`/`return` | Protokoll-Flags oder Gasrampe | Abhängig davon, ob der Sender solche Tasten hat |
 | `btn.emergency` | Gas −1 + `armed=false`, Aktionsbits 0 | Sofort, ohne Verzögerung |
 
-**Heartbeat und Failsafe:** KERN sendet im Bridge-Modus laufend `ctl` (20 Hz). Die Bridge darf nach **500 ms ohne gültigen `ctl`/`arm`/`btn`/`ping`** keine Steuerwerte mehr übernehmen und muss neutral senden (Gas −1 / Minimum, Achsen mittig, alle Flags 0). Sie soll weiter neutral senden, solange sie Strom hat. Wenn das Zielprotokoll einen Bind-Keepalive braucht, muss dieser ebenfalls weiterlaufen.
+**Heartbeat und Failsafe:** Die folgenden Angaben betreffen den vorgesehenen Bridge-Zustand, nicht eine nachgewiesene Reaktion der Drohne. Neutrale Kandidatenwerte garantieren keinen Motorstopp. KERN sendet im Bridge-Modus laufend `ctl` (20 Hz). Die Bridge darf nach **500 ms ohne gültigen `ctl`/`arm`/`btn`/`ping`** keine Steuerwerte mehr übernehmen und muss neutral senden (Gas −1 / Minimum, Achsen mittig, alle Flags 0). Sie soll weiter neutral senden, solange sie Strom hat. Wenn das Zielprotokoll einen Bind-Keepalive braucht, muss dieser ebenfalls weiterlaufen.
 
 **App-Seite bei Abbruch (belegt, im Code):** Erkennt die App einen unerwarteten Abbruch der aktiven Bridge-Verbindung, entschärft sie sofort lokal (`armed=false`, Gas −1, Manöver aus), zeigt eine rote Warnung mit Wiederherstellungsstatus und verbindet automatisch mit Backoff neu (1,5 s, 3 s, 5 s, 8 s, 12 s, danach alle 15 s). Nach dem Wiederverbinden bleibt der lokale KERN-Zustand entschärft und muss erneut scharfgeschaltet werden. Der tatsächliche Zustand der Drohne ist unbekannt. Manuelles Trennen beendet das automatische Wiederverbinden. Die Referenz-Firmware geht bei WLAN- und Bluetooth-Abbruch sofort in Failsafe; bei USB-Abbruch greift der Heartbeat-Timeout nach 500 ms.
 
@@ -196,7 +196,7 @@ Wenn der verbaute Chip bekannt ist, kommen diese Profile als Startpunkt infrage 
 2. **Funkchip identifizieren:** Beschriftungen und Platinen- und Modellnummern der Drohne fotografieren. Falls vorhanden, auch die Senderplatine fotografieren. Der Funkchip kann einzeln oder integriert sein. Passende Datenblätter und Zulassungsunterlagen suchen.
 3. **SPI abgreifen:** Beim Funkchip im Sender GND, CSN, SCK, MOSI, MISO, CE und IRQ finden (Datenblatt/Pinout). Logikanalysator zuerst mit GND verbinden, dann die Kanäle anlegen. Mit 16–24 MS/s aufzeichnen.
 4. **Binden aufzeichnen:** Sender aus, Aufzeichnung starten, Drohne einschalten, dann Sender mit Gas unten einschalten. Bis nach dem Binden aufnehmen und Notizen mit Zeitstempeln machen.
-5. **Jede Funktion einzeln aufnehmen:** Gas langsam 0 → 100 → 0, Gier links/rechts, Nick vor/zurück, Roll links/rechts, Tempo, Flip, LED und Headless. Jede Bewegung etwa 2 s halten, dann Pause. So lässt sich jedes Bit im Payload einer Funktion zuordnen. Zum Schluss Sender ausschalten und das Failsafe-Verhalten der Drohne beobachten.
+5. **Jede Funktion einzeln aufnehmen:** Gas langsam 0 → 100 → 0, Gier links/rechts, Nick vor/zurück, Roll links/rechts, Tempo, Flip, LED und Headless. Jede Bewegung etwa 2 s halten, dann Pause. Der Vergleich kann Hinweise auf Funktionen einzelner Bits geben; eine eindeutige Zuordnung ist nicht garantiert. Zum Schluss Sender ausschalten und das Failsafe-Verhalten der Drohne beobachten.
 6. **Auswerten:** Aus den SPI-Schreibzugriffen Register und Payloads lesen: Kanal, Datenrate, Adresse, Nutzdatenlänge, CRC, Auto-Ack, Paketintervall, Kanalsprung und Bind-Sequenz. PulseView hat einen nRF24-Decoder; bei XN297/BK242x Register mit dem Datenblatt vergleichen. Alternativ über Luft mitschneiden: nRF24-Promiscuous-Sniffer (Travis-Goodspeed-Trick) oder HackRF/PlutoSDR mit Universal Radio Hacker.
 7. **In die Firmware eintragen:** In `firmware/kern_bridge/candidate_link.cpp` die echten Werte in `CandidateLink::begin()` (Kanal, Tempo, Adresse, CRC) und die echte Paketbildung in `CandidateLink::send()` eintragen. Die Transport- und JSON-Schicht bleibt unverändert. Danach zuerst ohne Propeller testen, mit kleiner Gasstellung und klarer Abbruchregel.
 
@@ -206,7 +206,7 @@ Wenn der verbaute Chip bekannt ist, kommen diese Profile als Startpunkt infrage 
 
 - Senden im 2,4-GHz-Band ist in Deutschland/EU nur innerhalb der Grenzwerte für SRD (EN 300 328, Vfg. 243/2016 bzw. Ofcom IR 2030 in UK) erlaubt. Fertige Funkmodule wie nRF24L01+ mit CE-Kennzeichnung und vorgeschriebener Antenne sind dafür vorgesehen.
 - Keine Störsender, keine Reichweitenverstärkung über die erlaubten Grenzen, kein Abhören oder Steuern fremder Drohnen.
-- Eigene Geräte analysieren und mit ihnen experimentieren ist unkritisch, solange keine fremden Funknetze gestört werden.
+- Auch bei eigenen Geräten können rechtliche und technische Grenzen gelten. Lokale Vorschriften beachten und keine fremden Funknetze stören.
 - Teste zuerst ohne Propeller. Das Verhalten der Drohne bei Signalverlust ist unbekannt. Die neutralen Kandidatenpakete der Bridge garantieren kein Stoppen der Motoren.
 - Die Drohne ist ein Spielzeug (Empfehlung ab 8 Jahren). Halte Abstand zu Menschen, Tieren und Hindernissen. Örtliche Drohnenregeln beachten.
 

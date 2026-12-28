@@ -4,20 +4,25 @@ Lokale Steuerzentrale für die Chameleon-Drohne (Smyths Toys, Ref. 234407) auf A
 
 ## Stand der Funksteuerung
 
-Die echte Chameleon 234407 wird **noch nicht über Funk gesteuert**. Ihr 2,4-GHz-Funkprotokoll ist nicht öffentlich dokumentiert und wurde nicht gemessen. App, Transporte und Bridge-Firmware sind vorbereitet; die Firmware sendet aber nur ein ausdrücklich erfundenes Kandidatenformat und fliegt die Drohne nicht. Für echte Funksteuerung muss das Protokoll zuerst analysiert und in `firmware/kern_bridge/candidate_link.cpp` eingetragen werden. Anleitung und Quellen: [docs/FUNKPROTOKOLL.md](docs/FUNKPROTOKOLL.md). Die Firmware lässt sich mit dem ESP32-Compiler bauen, ist aber nicht auf Hardware getestet.
+Eine Funksteuerung der Chameleon 234407 ist **nicht nachgewiesen**. Bei der Recherche wurde keine öffentliche Protokollbeschreibung gefunden. Funkchip, Protokoll und Verhalten der Drohne sind nicht verifiziert. App, Transporte und Bridge-Firmware sind vorbereitet; die Firmware sendet ein erfundenes Kandidatenformat. Unerwartete Reaktionen sind nicht ausgeschlossen. Anleitung und Quellen: [docs/FUNKPROTOKOLL.md](docs/FUNKPROTOKOLL.md). Die Firmware lässt sich mit dem ESP32-Compiler bauen, ist aber nicht auf Hardware getestet.
 
 ## Sicherheit bei Verbindungsabbruch
 
 - **Bridge-Firmware:** Nach spätestens 500 ms ohne Heartbeat sowie sofort bei WLAN- oder Bluetooth-Abbruch entschärft sie (`armed=false`), setzt Gas auf −1 und alle Achsen auf 0, löscht laufende Manöver und sendet weiter neutrale Pakete.
-- **App:** Bei einem unerwarteten Abbruch entschärft sie die Drohne sofort, zeigt eine rote Warnung und verbindet automatisch mit wachsendem Abstand neu. Nach dem Wiederverbinden bleibt die Drohne entschärft und muss neu scharfgeschaltet werden. Manuelles Trennen beendet das Wiederverbinden.
+- **App:** Bei einem unerwarteten Abbruch setzt sie den lokalen Zustand auf entschärft, zeigt eine Warnung und verbindet automatisch mit wachsendem Abstand neu. Nach dem Wiederverbinden bleibt der lokale Zustand entschärft. Manuelles Trennen beendet das Wiederverbinden.
+- **Drohne:** Das Verhalten bei Signalverlust und Not-Aus ist nicht verifiziert. Neutrale Pakete und lokale Zustandsänderungen garantieren keinen Motorstopp. Tests nur ohne Propeller und mit sicher trennbarer Stromversorgung.
 - **Bridge-Adresse:** Unter **Einstellungen → Drohne & Bridge** speichern (zum Beispiel `ws://192.168.4.1:81`). Die Adresse wird im Flugstudio, unter „Verbindungen“ und für das Wiederverbinden verwendet.
+
+## DrohnenPilot · WLAN
+
+Der Bereich **DrohnenPilot · WLAN** enthält fünf WLAN-Profile aus DrohnenPilot, eine Paketdiagnose mit CSV-Export und eine lokale Simulation. In der Android- und Windows-App gibt es zusätzlich eine direkte UDP-Verbindung mit getrennter Paketdiagnose. Sie ist von der Chameleon-Bridge (ESP32/WebSocket) getrennt und für die Chameleon 234407 nicht nachgewiesen. Im Browser bleibt nur die Simulation. Steuerpakete werden erst gesendet, wenn „Steuerpakete senden erlauben“ aktiv ist. Für lokale Tests lässt sich der Schalter „Lokaler Teststand“ auf 127.0.0.1 nutzen.
 
 ## Download
 
 Fertige Pakete liegen unter [Releases](https://github.com/chaotiKKK/KERN-Control-Deck/releases):
 
-- **Android (Release 1.1.1):** `KERN-Control-Deck-1.1.1-release.apk` – signiert, versionCode 4. Eine ältere Debug-Installation muss vorher deinstalliert werden.
-- **Windows (Release 1.1.1):** `KERN-Control-Deck-1.1.1-Windows.exe` – portable 64-Bit-App, nicht signiert.
+- **Android (Release 1.2.0):** `KERN-Control-Deck-1.2.0-release.apk` – signiert, versionCode 5. Eine ältere Debug-Installation muss vorher deinstalliert werden.
+- **Windows (Release 1.2.0):** `KERN-Control-Deck-1.2.0-Windows.exe` – portable 64-Bit-App, nicht signiert.
 - **Browser:** mit `npm run dev` lokal starten.
 
 Die SHA-256-Prüfsummen stehen in der Release-Beschreibung und in `SHA256SUMS.txt`.

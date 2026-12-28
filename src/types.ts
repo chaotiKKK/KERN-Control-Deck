@@ -1,6 +1,7 @@
 export type PageId =
   | 'dashboard'
   | 'flight'
+  | 'drohnenpilot'
   | 'devices'
   | 'automations'
   | 'plugins'

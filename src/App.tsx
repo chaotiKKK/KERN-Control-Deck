@@ -24,6 +24,7 @@ import { DeviceDrawer } from './components/DeviceDrawer';
 import { ToastStack } from './components/ui';
 import { Dashboard } from './pages/Dashboard';
 import { FlightStudio } from './pages/FlightStudio';
+import { DrohnenPilot } from './pages/DrohnenPilot';
 import { Devices } from './pages/Devices';
 import { Automations } from './pages/Automations';
 import { Plugins } from './pages/Plugins';
@@ -31,7 +32,7 @@ import { Connections } from './pages/Connections';
 import { Events } from './pages/Events';
 import { Settings } from './pages/Settings';
 
-const PAGE_IDS: PageId[] = ['dashboard', 'flight', 'devices', 'automations', 'plugins', 'connections', 'events', 'settings'];
+const PAGE_IDS: PageId[] = ['dashboard', 'flight', 'drohnenpilot', 'devices', 'automations', 'plugins', 'connections', 'events', 'settings'];
 
 function parseHash(): { page: PageId | null; params: URLSearchParams } {
   const raw = window.location.hash.replace(/^#\/?/, '');
@@ -118,6 +119,7 @@ export default function App() {
     const nav: CommandItem[] = [
       { id: 'nav-dashboard', label: 'Übersicht', group: 'Navigation', icon: <LayoutDashboard size={17} />, hint: 'Dashboard & Status', run: () => navigate('dashboard'), keywords: 'home dashboard start' },
       { id: 'nav-flight', label: 'Flugstudio', group: 'Navigation', icon: <Rocket size={17} />, hint: 'Chameleon-Drohne steuern', run: () => navigate('flight'), keywords: 'drohne drone fliegen bridge funk' },
+      { id: 'nav-drohnenpilot', label: 'DrohnenPilot · WLAN', group: 'Navigation', icon: <Rocket size={17} />, hint: 'WLAN-Profile, Verbindung und Paketdiagnose', run: () => navigate('drohnenpilot'), keywords: 'e88 wlan simulation pakete' },
       { id: 'nav-devices', label: 'Geräte', group: 'Navigation', icon: <Layers size={17} />, hint: 'Alle Geräte verwalten', run: () => navigate('devices'), keywords: 'devices' },
       { id: 'nav-automations', label: 'Automationen', group: 'Navigation', icon: <Workflow size={17} />, hint: 'Regeln & Abläufe', run: () => navigate('automations'), keywords: 'regeln szenen' },
       { id: 'nav-plugins', label: 'Plugins', group: 'Navigation', icon: <Blocks size={17} />, hint: 'Erweiterungen verwalten', run: () => navigate('plugins'), keywords: 'erweiterungen import' },
@@ -175,6 +177,8 @@ export default function App() {
             onAddDrone={() => openAddDevice({ pluginId: 'chameleon-drone', typeId: 'chameleon' })}
           />
         );
+      case 'drohnenpilot':
+        return <DrohnenPilot />;
       case 'devices':
         return <Devices onOpenDevice={setSelectedDeviceId} onOpenAddDevice={openAddDevice} onOpenFlight={openFlight} onNavigate={navigate} />;
       case 'automations':

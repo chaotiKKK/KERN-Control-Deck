@@ -236,7 +236,7 @@ export function Settings() {
               </p>
             )}
             <InlineNote>
-              Bei einem Verbindungsabbruch entschärft die App die Drohne sofort, warnt deutlich und versucht automatisch, die letzte Bridge-Verbindung wiederherzustellen. Nach dem Wiederverbinden bleibt die Drohne entschärft und muss neu scharfgeschaltet werden.
+              Bei einem Verbindungsabbruch setzt die App ihren lokalen Zustand auf entschärft und versucht, die Bridge-Verbindung wiederherzustellen. Nach dem Wiederverbinden bleibt dieser Zustand entschärft. Das Verhalten der Drohne ist nicht verifiziert; ein Motorstopp ist nicht garantiert.
             </InlineNote>
           </section>
         </div>

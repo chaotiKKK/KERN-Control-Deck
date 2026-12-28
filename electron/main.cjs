@@ -2,11 +2,51 @@
 // Laedt den gebauten Web-App-Build und erlaubt Web Serial ueber eine eigene
 // Portauswahl. Startet mit KERN_SMOKE=1 als Headless-Selbsttest.
 
-const { app, BrowserWindow, dialog, session } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, session } = require('electron');
 const path = require('node:path');
+const { DroneUdp } = require('./droneUdp.cjs');
 
 const isSmoke = process.env.KERN_SMOKE === '1';
 let mainWindow = null;
+let droneUdp = null;
+
+async function stopDroneUdp() {
+  if (!droneUdp) return;
+  const current = droneUdp;
+  droneUdp = null;
+  try {
+    await current.stop();
+  } catch {
+    // Ein geschlossener Link ist kein Fehler.
+  }
+}
+
+function registerDroneUdp() {
+  // Getrennt von der Chameleon-Bridge: eigener UDP-Link mit eigenem Kanal.
+  ipcMain.handle('drohnenpilot:start', async (event, options) => {
+    await stopDroneUdp();
+    const sender = event.sender;
+    const link = new DroneUdp((batch) => {
+      if (!sender.isDestroyed()) sender.send('drohnenpilot:batch', batch);
+    });
+    droneUdp = link;
+    try {
+      return await link.start(options);
+    } catch (error) {
+      if (droneUdp === link) droneUdp = null;
+      throw new Error(error && error.message ? error.message : 'WLAN-Verbindung fehlgeschlagen.');
+    }
+  });
+
+  ipcMain.handle('drohnenpilot:send', async (_event, hex) => {
+    if (!droneUdp) throw new Error('Keine WLAN-Verbindung.');
+    await droneUdp.send(hex);
+  });
+
+  ipcMain.handle('drohnenpilot:stop', async () => {
+    await stopDroneUdp();
+  });
+}
 
 function configureSerialAccess() {
   const ses = session.defaultSession;
@@ -71,6 +111,7 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
+      preload: path.join(__dirname, 'preload.cjs'),
     },
   });
 
@@ -109,6 +150,7 @@ function runSmokeTest(win) {
         title: document.title,
         protocol: location.protocol,
         serial: typeof navigator.serial,
+        droneUdp: typeof window.kernDroneUdp,
         rootChildren: document.getElementById('root') ? document.getElementById('root').children.length : 0,
         heading: (document.querySelector('.dash-hero h1') || document.querySelector('h1') || {}).textContent || '',
         footer: (document.querySelector('.app-footer') || {}).textContent || ''
@@ -129,8 +171,13 @@ function runSmokeTest(win) {
 
 app.whenReady().then(() => {
   configureSerialAccess();
+  registerDroneUdp();
   const win = createWindow();
   if (isSmoke) runSmokeTest(win);
+});
+
+app.on('before-quit', () => {
+  void stopDroneUdp();
 });
 
 app.on('window-all-closed', () => {

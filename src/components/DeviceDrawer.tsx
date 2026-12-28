@@ -469,7 +469,7 @@ function DeviceDrawerInner({
                     </div>
                   </div>
                   <InlineNote tone="warn">
-                    KERN sendet nicht direkt auf 2,4 GHz. Für Flüge brauchst du eine Bridge, die das KERN-Bridge-Protokoll per USB, Bluetooth LE oder WLAN spricht. Das Funkprotokoll der Chameleon 234407 ist nicht öffentlich dokumentiert; Details stehen in docs/FUNKPROTOKOLL.md.
+                    KERN sendet nicht direkt auf 2,4 GHz. Funkchip, Protokoll und Verhalten der Chameleon 234407 sind nicht verifiziert. Bei der Recherche wurde keine öffentliche Protokollbeschreibung gefunden. Die Bridge-Firmware sendet ein Kandidatenformat; ein Motorstopp ist nicht garantiert. Details stehen in docs/FUNKPROTOKOLL.md.
                   </InlineNote>
                   <button type="button" className="btn primary btn-block btn-lg" onClick={() => onOpenFlight(device.id)} disabled={!pluginEnabled}>
                     <Play size={17} /> Flugstudio öffnen

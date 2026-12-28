@@ -624,7 +624,7 @@ function FlightStudioInner({
       clearVoiceTimers();
       keysRef.current.clear();
       sendArm(false);
-      if (wasArmed) log(level, 'Drohne entschärft', reason);
+      if (wasArmed) log(level, 'KERN lokal entschärft', reason);
       persist();
       publish();
     },
@@ -668,7 +668,7 @@ function FlightStudioInner({
       }
       const wasArmed = simRef.current.armed || simRef.current.flying;
       disarmNow(
-        `Verbindung zur ${TRANSPORT_LONG[transport]} verloren – Drohne automatisch entschärft. Die Bridge-Firmware stoppt die Motoren zusätzlich über den Heartbeat-Failsafe (500 ms).`,
+        `Verbindung zur ${TRANSPORT_LONG[transport]} verloren – KERN lokal entschärft. Das Verhalten der Drohne ist nicht verifiziert; ein Motorstopp ist nicht garantiert.`,
         'warn',
       );
       setAutoTone('error');
@@ -684,10 +684,10 @@ function FlightStudioInner({
       logBridge(
         'error',
         `${TRANSPORT_LONG[transport]} Verbindung verloren`,
-        `${errorText || 'Unerwartete Trennung.'} · Drohne automatisch entschärft · Wiederverbindung läuft.`,
+        `${errorText || 'Unerwartete Trennung.'} · KERN lokal entschärft · Wiederverbindung läuft.`,
       );
       notify(
-        `Verbindung verloren! Drohne automatisch entschärft. ${TRANSPORT_LONG[transport]} wird automatisch neu verbunden…`,
+        `Verbindung verloren! KERN lokal entschärft. ${TRANSPORT_LONG[transport]} wird automatisch neu verbunden…`,
         'error',
       );
       return;
@@ -706,13 +706,13 @@ function FlightStudioInner({
         kind: 'restored',
         transport,
         wasArmed,
-        message: 'Verbindung wiederhergestellt. Die Drohne bleibt entschärft und muss neu scharfgeschaltet werden.',
+        message: 'Verbindung wiederhergestellt. KERN bleibt lokal entschärft. Der Zustand der Drohne ist unbekannt.',
         ts: Date.now(),
       });
       setAutoTone('success');
-      setAutoNote(`Automatisch wieder verbunden (${attempts}. Versuch). Drohne bleibt entschärft.`);
-      logBridge('success', 'Automatisch wieder verbunden', `${TRANSPORT_LONG[transport]} · ${attempts}. Versuch · Drohne bleibt entschärft.`);
-      notify('Wieder verbunden. Drohne bleibt entschärft – bitte neu scharfschalten.', 'success');
+      setAutoNote(`Automatisch wieder verbunden (${attempts}. Versuch). KERN bleibt lokal entschärft.`);
+      logBridge('success', 'Automatisch wieder verbunden', `${TRANSPORT_LONG[transport]} · ${attempts}. Versuch · KERN bleibt lokal entschärft.`);
+      notify('Wieder verbunden. KERN bleibt lokal entschärft; der Zustand der Drohne ist unbekannt.', 'success');
     }
   }, [
     transport,
@@ -794,7 +794,7 @@ function FlightStudioInner({
   useEffect(() => {
     if (mode === 'bridge' && !bridgeConnected && simRef.current.armed) {
       disarmNow(
-        `Verbindung zur ${TRANSPORT_LONG[transport]} getrennt – KERN hat lokal entschärft. Die Bridge-Firmware muss bei fehlendem Heartbeat die Motoren selbst stoppen.`,
+        `Verbindung zur ${TRANSPORT_LONG[transport]} getrennt – KERN lokal entschärft. Das Verhalten der Drohne ist unbekannt; ein Motorstopp ist nicht garantiert.`,
         'warn',
       );
     }
@@ -1101,11 +1101,11 @@ function FlightStudioInner({
     }
     disarmNow(
       viaBridge
-        ? 'NOT-AUS: Stoppbefehl an die Bridge gesendet und lokal entschärft. Die Bridge-Firmware muss den Motorstopp ausführen.'
-        : 'NOT-AUS ausgelöst – Motoren sofort gestoppt.',
+        ? 'NOT-AUS: Befehl an die Bridge gesendet und lokal entschärft. Motorstopp nicht bestätigt.'
+        : 'NOT-AUS: KERN lokal entschärft. Motorstopp nicht bestätigt.',
       'warn',
     );
-    notify(viaBridge ? 'NOT-AUS gesendet – lokal entschärft. Die Bridge muss den Motorstopp ausführen.' : 'NOT-AUS: Motoren gestoppt.', 'warn');
+    notify(viaBridge ? 'NOT-AUS gesendet. KERN lokal entschärft; Motorstopp nicht bestätigt.' : 'NOT-AUS: KERN lokal entschärft; Motorstopp nicht bestätigt.', 'warn');
   }, [bridgeSend, disarmNow, notify]);
 
   const setSpeed = useCallback(
@@ -1162,7 +1162,7 @@ function FlightStudioInner({
         clearVoiceTimers();
         if (!s.armed && !s.flying) return { ok: true, message: 'Drohne ist bereits entschärft.', tone: 'ok' };
         emergency();
-        return { ok: true, message: 'NOT-AUS ausgelöst. Drohne ist entschärft.', tone: 'warn' };
+        return { ok: true, message: 'NOT-AUS ausgelöst. KERN lokal entschärft; Motorstopp nicht bestätigt.', tone: 'warn' };
       }
       case 'arm': {
         if (!bridgeOk) return fail('Bridge nicht verbunden. Verbinde zuerst die Bridge.');
@@ -1174,7 +1174,7 @@ function FlightStudioInner({
         clearVoiceTimers();
         if (!s.armed) return { ok: true, message: 'Drohne ist bereits entschärft.', tone: 'ok' };
         disarmNow('Sprachbefehl: entschärfen.');
-        return { ok: true, message: 'Drohne ist entschärft.', tone: 'ok' };
+        return { ok: true, message: 'KERN lokal entschärft; Zustand der Drohne unbekannt.', tone: 'ok' };
       }
       case 'altitude': {
         const guard = requireFlight();
@@ -1395,7 +1395,7 @@ function FlightStudioInner({
   const changeTransport = (next: BridgeTransportId) => {
     if (next === transport) return;
     if (simRef.current.armed) {
-      disarmNow(`Transportwechsel auf ${TRANSPORT_LONG[next]} – Drohne entschärft.`);
+      disarmNow(`Transportwechsel auf ${TRANSPORT_LONG[next]} – KERN lokal entschärft.`);
     }
     const previous = transport;
     cancelReconnect();
@@ -1459,7 +1459,7 @@ function FlightStudioInner({
     setAutoNote(`Verbinde mit ${candidate.name} (${TRANSPORT_LONG[candidate.transport]}) …`);
     try {
       if (simRef.current.armed) {
-        disarmNow(`Automatische Verbindung (${TRANSPORT_LONG[candidate.transport]}) – Drohne entschärft.`);
+        disarmNow(`Automatische Verbindung (${TRANSPORT_LONG[candidate.transport]}) – KERN lokal entschärft.`);
       }
       await candidate.connect();
       const config: Record<string, unknown> = { mode: 'bridge', transport: candidate.transport };
@@ -1852,7 +1852,7 @@ function FlightStudioInner({
             <strong>
               {linkAlert.kind === 'lost'
                 ? `Verbindung verloren – Drohne${linkAlert.wasArmed ? ' automatisch entschärft' : ' entschärft'}`
-                : 'Wieder verbunden – Drohne bleibt entschärft'}
+                : 'Wieder verbunden – KERN lokal entschärft'}
             </strong>
             <span>
               {linkAlert.kind === 'lost' ? (
@@ -2431,7 +2431,7 @@ function FlightStudioInner({
               </div>
             </div>
             <p>
-              KERN sendet nicht direkt auf 2,4 GHz. Eine Bridge mit 2,4-GHz-Modul (z. B. ESP32 + nRF24L01) übersetzt die JSON-Befehle in Funkpakete. Die Verbindung läuft per USB-Seriell, Bluetooth LE UART oder WLAN-WebSocket. Das Funkprotokoll der Chameleon 234407 ist nicht öffentlich dokumentiert.
+              KERN sendet JSON-Befehle per USB, Bluetooth LE oder WLAN an eine Bridge. Die Referenz-Firmware sendet ein Kandidatenformat. Funkchip, Protokoll und Verhalten der Chameleon 234407 sind nicht verifiziert. Ein Motorstopp ist nicht garantiert.
             </p>
             <button type="button" className="btn btn-sm btn-block" onClick={() => onNavigate('connections')}>
               <Cable size={14} /> Bridge, Protokoll & Diagnose

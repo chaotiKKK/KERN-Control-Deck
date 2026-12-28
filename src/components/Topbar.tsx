@@ -7,6 +7,7 @@ import { StatusDot } from './ui';
 const PAGE_LABELS: Record<PageId, string> = {
   dashboard: 'Übersicht',
   flight: 'Flugstudio',
+  drohnenpilot: 'DrohnenPilot · WLAN',
   devices: 'Geräte',
   automations: 'Automationen',
   plugins: 'Plugins',

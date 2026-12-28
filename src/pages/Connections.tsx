@@ -34,8 +34,9 @@ import { InlineNote, PageHeader, Spinner, StatusDot } from '../components/ui';
 
 const BRIDGE_PROTOCOL = `# Alle Nachrichten sind JSON, eine Zeile pro Nachricht, 115200 Baud (einstellbar).
 # Steuerung wird mit ca. 20 Hz gesendet, solange das Flugstudio offen ist.
-# Bridge-Pflicht (Heartbeat): Fehlen ctl/ping länger als 500 ms, muss die Bridge-Firmware
-# selbstständig die Motoren stoppen (Gas ganz unten / -1, arm aus). Über eine getrennte Leitung kann KERN nichts senden.
+# Bridge-Failsafe: Die Referenz-Firmware setzt bei fehlendem Heartbeat den lokalen Zustand
+# auf entschärft und sendet neutrale Kandidatenpakete. Ein Motorstopp ist nicht verifiziert.
+# Über eine getrennte Leitung kann KERN nichts senden.
 # thr ist vorzeichenbehaftet: +1 = voll steigen, 0 = halten, -1 = voll sinken.
 # Disco-Modus: KERN wechselt ctl.led etwa alle 180 ms zwischen 0 und 3 (ohne „Aus“).
 
@@ -366,7 +367,7 @@ export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void
                   <span className="setup-num">1</span>
                   <div>
                     <strong>Bridge vorbereiten</strong>
-                    <p>Firmware auf ESP32, Arduino oder RP2040 aufspielen, die das Protokoll rechts spricht, bei fehlendem Heartbeat selbstständig stoppt und ein 2,4-GHz-Funkmodul (z. B. nRF24L01) ansteuert.</p>
+                    <p>Eine Bridge-Firmware kann das Protokoll rechts annehmen und ein Funkmodul ansteuern. Funkchip und Protokoll der Drohne sind nicht verifiziert; ein Motorstopp bei fehlendem Heartbeat ist nicht garantiert.</p>
                   </div>
                 </li>
                 <li>
@@ -380,7 +381,7 @@ export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void
                   <span className="setup-num">3</span>
                   <div>
                     <strong>Im Flugstudio scharfschalten</strong>
-                    <p>Im Flugstudio den Bridge-Weg USB, Bluetooth oder WLAN verbinden. Dann scharfschalten und abheben. Bei Verbindungsverlust entschärft KERN sofort lokal und verbindet sich automatisch neu; die Motoren stoppt die Bridge-Firmware über ihren Heartbeat-Timeout, weil über eine getrennte Leitung kein Befehl mehr ankommt.</p>
+                    <p>Im Flugstudio kann die Bridge über USB, Bluetooth oder WLAN verbunden werden. Die Steuerung der Drohne ist nicht verifiziert. Bei Verbindungsverlust entschärft KERN nur lokal und versucht, die Verbindung wiederherzustellen. Ein Motorstopp ist nicht garantiert.</p>
                   </div>
                 </li>
               </ol>
@@ -415,7 +416,7 @@ export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void
             </div>
 
             <InlineNote tone="warn">
-              <strong>Wichtig zur Chameleon Ref. 234407:</strong> Das Gerät funkt mit 2,4 GHz und einem eigenen, nicht öffentlich dokumentierten Protokoll. KERN sendet nicht direkt auf 2,4 GHz. Für echte Flüge muss die Bridge (z. B. ESP32 + nRF24L01) das passende Funkprotokoll sprechen. Die Referenz-Firmware nutzt bisher nur ein Kandidatenformat und steuert die 234407 nicht. Wie du das Protokoll ermittelst, steht in <code>docs/FUNKPROTOKOLL.md</code>.
+              <strong>Wichtig zur Chameleon Ref. 234407:</strong> Frühere Händlerangaben nennen 2,4 GHz. Funkchip, Protokoll und Verhalten der Drohne sind nicht verifiziert. Bei der Recherche wurde keine öffentliche Protokollbeschreibung gefunden. Die Referenz-Firmware sendet ein Kandidatenformat; eine Steuerung oder ein Motorstopp ist nicht nachgewiesen. Details stehen in <code>docs/FUNKPROTOKOLL.md</code>.
             </InlineNote>
           </section>
 
@@ -619,7 +620,7 @@ export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void
               Smartphones, Tablets und PCs dürfen nicht ohne Weiteres auf dem 2,4-GHz-Spielzeugfunk senden – und sie haben kein passendes Funkmodul dafür. Die Bridge übernimmt den Funkteil und wird per USB, Bluetooth LE oder WLAN angesprochen.
             </p>
             <p>
-              Bei einem Verbindungsabbruch entschärft KERN die Drohne sofort, warnt deutlich und verbindet sich automatisch neu. Die Bridge-Firmware stoppt die Motoren zusätzlich nach spätestens 500 ms ohne Heartbeat und sendet neutrale Pakete.
+              Bei einem Verbindungsabbruch entschärft KERN den lokalen Zustand und versucht, die Verbindung wiederherzustellen. Die Referenz-Firmware sendet bei fehlendem Heartbeat neutrale Kandidatenpakete. Das Verhalten der Drohne ist nicht verifiziert; ein Motorstopp ist nicht garantiert.
             </p>
           </section>
 
@@ -632,10 +633,10 @@ export function Connections({ onNavigate }: { onNavigate: (page: PageId) => void
               <strong>Belegt:</strong> 2,4 GHz, ca. 30 m Reichweite, ca. 6 min Flugzeit, Li-Ion-Akku (Händlerlisten nennen 3,7 V / 500 mAh). Smyths nennt kein Funkprotokoll. Eine öffentliche Teardown-, FCC- oder Protokollquelle zur 234407 wurde nicht gefunden.
             </p>
             <p>
-              <strong>Vermutung:</strong> Wie viele Spielzeugdrohnen dieser Klasse nutzt sie einen GFSK-Transceiver (nRF24L01-kompatibel, BK242x, XN297 oder CC2500) mit eigenem Paketformat. Adresse, Kanäle, Bind-Folge und Checksumme sind unbekannt.
+              <strong>Offen:</strong> Funkchip und Verfahren sind unbekannt. nRF24L01, BK242x, XN297 und CC2500 sind nur mögliche Vergleichschips. Auch Adresse, Kanäle und Paketformat sind nicht verifiziert.
             </p>
             <p>
-              <strong>Folge:</strong> Die Bridge kann die JSON-Befehle erst in Funkpakete übersetzen, wenn das Protokoll gemessen wurde (SPI-Mitschnitt am Sender/Empfänger oder SDR). Anleitung und Quellen: <code>docs/FUNKPROTOKOLL.md</code>.
+              <strong>Folge:</strong> Das Kandidatenformat ist keine verifizierte Übersetzung für die Drohne. Platinenangaben oder Funkmessungen können bei der Untersuchung helfen. Anleitung und Quellen: <code>docs/FUNKPROTOKOLL.md</code>.
             </p>
           </section>
         </aside>

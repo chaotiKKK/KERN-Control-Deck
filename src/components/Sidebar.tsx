@@ -27,6 +27,7 @@ interface SidebarProps {
 const NAV_MAIN: { id: PageId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Übersicht', icon: LayoutDashboard },
   { id: 'flight', label: 'Flugstudio', icon: Rocket },
+  { id: 'drohnenpilot', label: 'DrohnenPilot · WLAN', icon: Rocket },
   { id: 'devices', label: 'Geräte', icon: Layers },
   { id: 'automations', label: 'Automationen', icon: Workflow },
 ];

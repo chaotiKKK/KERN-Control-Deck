@@ -1,7 +1,7 @@
 {
   "name": "kern-control-deck",
   "private": true,
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "KERN Control Deck – lokale Steuerzentrale für Geräte, Automationen und die Chameleon-Drohne (Browser, Android-APK, Windows)",
   "author": "KERN",
   "type": "module",
